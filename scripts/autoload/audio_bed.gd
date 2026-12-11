@@ -101,6 +101,7 @@ func _ready() -> void:
 	for i in 14:
 		var v := AudioStreamPlayer.new()
 		v.bus = "Sfx"
+		_web_stream(v)
 		add_child(v)
 		voices.append(v)
 	for i in 10:
@@ -109,6 +110,7 @@ func _ready() -> void:
 		p.max_distance = 2300.0
 		p.attenuation = 1.6
 		p.panning_strength = 0.7
+		_web_stream(p)
 		add_child(p)
 		placed.append(p)
 	music_now = _stream_player("Music")
@@ -158,8 +160,14 @@ func _stream_player(bus_name: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.bus = bus_name
 	p.volume_db = -60.0
+	_web_stream(p)
 	add_child(p)
 	return p
+
+## The browser build cannot pre-render a whole piece of music. It has to play the file as it goes.
+func _web_stream(player: Node) -> void:
+	if OS.has_feature("web"):
+		player.set("playback_type", AudioServer.PLAYBACK_TYPE_STREAM)
 
 func _loop_stream(path: String) -> AudioStream:
 	if not ResourceLoader.exists(path):
