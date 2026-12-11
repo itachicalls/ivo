@@ -31,7 +31,7 @@ install_libs() {
 			run="sudo"
 		fi
 		$run dnf install -y \
-			unzip curl ca-certificates \
+			unzip ca-certificates \
 			libX11 libXcursor libXinerama libXrandr libXi libXext libXrender libxkbcommon \
 			mesa-libGL fontconfig alsa-lib
 	elif command -v yum >/dev/null 2>&1; then
@@ -40,14 +40,18 @@ install_libs() {
 			run="sudo"
 		fi
 		$run yum install -y \
-			unzip curl ca-certificates \
+			unzip ca-certificates \
 			libX11 libXcursor libXinerama libXrandr libXi libXext libXrender libxkbcommon \
 			mesa-libGL fontconfig alsa-lib
 	fi
 }
 
 if [ ! -x "$GODOT_BIN" ] || [ ! -f "$TEMPLATE_DIR/web_nothreads_release.zip" ]; then
-	install_libs
+	# Vercel already has curl (as curl-minimal) and the libraries. Installing the
+	# curl package conflicts with curl-minimal and fails the whole build.
+	if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+		install_libs
+	fi
 	mkdir -p "$(dirname "$GODOT_BIN")" "$TEMPLATE_DIR"
 	tmp="$(mktemp -d)"
 	echo "Downloading Godot ${GODOT_VERSION} and the web export templates"
