@@ -1,0 +1,5 @@
+{
+  "installCommand": "",
+  "buildCommand": "bash tools/export_web.sh",
+  "outputDirectory": "build/web"
+}
