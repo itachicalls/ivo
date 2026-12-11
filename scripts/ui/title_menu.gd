@@ -213,6 +213,8 @@ func _layout() -> void:
 	var view := box.size
 	var mid_x := box.position.x + view.x * 0.5
 	var narrow := view.x < 1100.0 or view.y < 600.0
+	var hand := Handset.on
+	var portrait := view.y > view.x * 1.05
 	# The top rail of the painting, brought down to a border that still reads as wood.
 	var scale := clampf(view.y * 0.062, 36.0, 54.0) / FRAME_RAIL.y
 	var pad := 22.0 if narrow else 30.0
@@ -228,11 +230,30 @@ func _layout() -> void:
 	hot_size = 34 if narrow else 40
 	var note_h := 28.0 if narrow else 32.0
 	var note_font := 18 if narrow else 22
+	if hand:
+		# Points, not canvas pixels: a 66px desktop title is a speck once the canvas stretches past the glass.
+		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var title_px := 28.0 if page != "root" else (40.0 if portrait else 32.0)
+		head_font = int(Handset.dip(title_px))
+		var two_lines := page == "root" and (portrait or view.x < 1500.0)
+		head_h = float(head_font) * (2.5 if two_lines else 1.25)
+		sub_font = int(Handset.dip(17.0))
+		sub_h = float(sub_font) * 1.5
+		step = Handset.dip(54.0 if portrait else 48.0)
+		dim_size = int(Handset.dip(18.0))
+		hot_size = int(Handset.dip(23.0))
+		note_font = int(Handset.dip(16.0))
+		note_h = float(note_font) * 1.5
+		pad = Handset.dip(18.0)
+		scale *= clampf(Handset.glass_scale() * 0.55, 1.25, 2.8)
+	else:
+		heading.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var notes_h := note_h * notes.size()
 	var gap_after_sub := 8.0 if sub.text != "" else 0.0
 	var gap_before_rows := 8.0 if notes_h > 0.0 else 14.0
 	var content_h := head_h + gap_after_sub + (sub_h if sub.text != "" else 0.0) + gap_before_rows + notes_h + step * rows.size()
-	var inner_w := minf(view.x * 0.72, 960.0)
+	var inner_cap := view.x * (0.94 if portrait else 0.92) if hand else 960.0
+	var inner_w := minf(view.x * (0.94 if hand else 0.72), inner_cap)
 	var inner_h := content_h + pad * 2.0
 	var rail_l := FRAME_RAIL.x * scale
 	var rail_t := FRAME_RAIL.y * scale
@@ -293,8 +314,14 @@ func _layout() -> void:
 	var hint_y := origin.y + outer_h + 8.0
 	if hint_y + 30.0 > box.position.y + view.y - 6.0:
 		hint_y = origin.y + outer_h - rail_b - 34.0
-	_place(hint, mid_x, hint_y, 28.0, 18 if narrow else 20, minf(view.x - 40.0, 880.0))
+	var hint_px := int(Handset.dip(15.0)) if hand else (18 if narrow else 20)
+	var hint_h := Handset.dip(24.0) if hand else 28.0
+	var hint_w := view.x * 0.9 if hand else minf(view.x - 40.0, 880.0)
+	_place(hint, mid_x, hint_y, hint_h, hint_px, hint_w)
 	if mark:
+		if hand:
+			var moth := Handset.dip(26.0)
+			mark.size = Vector2(moth * 1.3, moth)
 		root.move_child(mark, -1)
 	_dress_title()
 	_paint()

@@ -261,7 +261,10 @@ func _physics_process(delta: float) -> void:
 		burst_used = false
 	else:
 		coyote = maxf(0.0, coyote - delta)
-	if Input.is_action_just_pressed("jump"):
+	var jumped := Input.is_action_just_pressed("jump")
+	# A fresh tap and a release can land in the same breath when a finger retaps a held rune.
+	var let_go := Input.is_action_just_released("jump") and not jumped
+	if jumped:
 		jump_buffer = Feel.BUFFER
 	else:
 		jump_buffer = maxf(0.0, jump_buffer - delta)
@@ -271,16 +274,20 @@ func _physics_process(delta: float) -> void:
 		want_burst = false
 	if jump_buffer > 0.0 and coyote > 0.0:
 		_jump(Feel.JUMP)
-	elif not is_on_floor() and grab_lock <= 0.0 and (jump_buffer > 0.0 or Input.is_action_just_pressed("interact")):
-		var vine := _nearest_vine()
-		if vine:
-			vine.grab(self)
-			jump_buffer = 0.0
-		elif (jump_buffer > 0.0 or want_burst) and Game.moth_burst and not burst_used and not bool(Game.flags.get("lent_burst", false)):
+	elif not is_on_floor() and grab_lock <= 0.0:
+		var lent := bool(Game.flags.get("lent_burst", false))
+		# The second leap wins over a vine, so a tap in the air is the moth burst.
+		var can_burst := (jump_buffer > 0.0 or want_burst) and Game.moth_burst and not burst_used and not lent
+		if can_burst:
 			_burst()
+		elif jump_buffer > 0.0 or Input.is_action_just_pressed("interact"):
+			var vine := _nearest_vine()
+			if vine:
+				vine.grab(self)
+				jump_buffer = 0.0
 	elif want_burst and not is_on_floor() and Game.moth_burst and not burst_used and not bool(Game.flags.get("lent_burst", false)):
 		_burst()
-	if Input.is_action_just_released("jump") and velocity.y < 0.0:
+	if let_go and velocity.y < 0.0:
 		velocity.y *= Feel.CUT
 	var grav := Feel.GRAVITY
 	if absf(velocity.y) < Feel.APEX and velocity.y < 0.0 and Input.is_action_pressed("jump"):

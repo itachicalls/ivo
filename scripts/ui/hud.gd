@@ -131,12 +131,13 @@ func _runes() -> void:
 	runes.add_child(knob)
 	# Under the right thumb: leap lowest, the strike beside it, the moths
 	# above the leap where the thumb slides in the air, the lantern to hold.
-	_rune("jump", Art.RUNE_JUMP, Vector2(470, 300))
-	_rune("strike", Art.RUNE_STRIKE, Vector2(250, 320))
-	_rune("lantern", Art.RUNE_LANTERN, Vector2(310, 110))
-	_rune("burst", Art.RUNE_BURST, Vector2(520, 90))
-	_rune("guard", Art.GLINT, Vector2(90, 210), 110.0)
-	_rune("throw", Art.SHARD, Vector2(90, 40), 110.0)
+	# Screen pixels, measured inward from the right thumb's corner.
+	_rune("jump", Art.RUNE_JUMP, Vector2(470, 300), Vector2(-78, -86))
+	_rune("strike", Art.RUNE_STRIKE, Vector2(250, 320), Vector2(-214, -70))
+	_rune("lantern", Art.RUNE_LANTERN, Vector2(310, 110), Vector2(-156, -220))
+	_rune("burst", Art.RUNE_BURST, Vector2(520, 90), Vector2(-52, -232))
+	_rune("guard", Art.GLINT, Vector2(90, 210), Vector2(-318, -158), 110.0)
+	_rune("throw", Art.SHARD, Vector2(90, 40), Vector2(-318, -52), 110.0)
 	dock.set_meta("slots", true)
 
 # Sizes a painting by where its paint is, not by the empty air around it.
@@ -152,13 +153,15 @@ func _fit(sprite: Sprite2D, path: String, tall: float) -> float:
 	sprite.scale = Vector2(sc, sc)
 	return sc
 
-func _rune(action: String, path: String, offset: Vector2, tall: float = GLYPH) -> void:
+func _rune(action: String, path: String, offset: Vector2, spot: Vector2 = Vector2.ZERO, tall: float = GLYPH) -> void:
 	var sprite := Sprite2D.new()
 	var sc := _fit(sprite, path, tall)
 	sprite.position = offset
 	sprite.set_meta("offset", offset)
+	sprite.set_meta("spot", spot)
 	sprite.set_meta("action", action)
 	sprite.set_meta("scale", sc)
+	sprite.set_meta("tall", tall)
 	runes.add_child(sprite)
 	buttons[action] = sprite
 	held[action] = false
@@ -212,10 +215,15 @@ func _process(delta: float) -> void:
 		bars[1].offset_top = -cinema * 92.0
 	var box := Handset.content()
 	if Handset.on:
-		mask.position = box.position + Vector2(20, 10)
+		var ms := Handset.dip(56.0)
+		mask.size = Vector2(ms * 0.78, ms)
+		cracks.size = mask.size
+		mask.position = box.position + Vector2(Handset.dip(14.0), Handset.dip(10.0))
 		cracks.position = mask.position
+		var g := Handset.dip(16.0)
 		for i in tally.size():
-			tally[i].position = mask.position + Vector2(98 + i * 26, 18 + (i % 2) * 8)
+			tally[i].size = Vector2(g * 0.8, g)
+			tally[i].position = mask.position + Vector2(mask.size.x + Handset.dip(8.0) + float(i) * (g + Handset.dip(4.0)), Handset.dip(8.0) + float(i % 2) * Handset.dip(6.0))
 		var dock_node := get_node_or_null("RuneDock") as Control
 		if dock_node:
 			dock_node.offset_right = -40.0 - Handset.right
@@ -228,12 +236,19 @@ func _process(delta: float) -> void:
 	var dock := get_node_or_null("RuneDock") as Control
 	var origin := dock.get_global_rect().position if dock else Vector2.ZERO
 	var blend := 1.0 - exp(-16.0 * delta)
+	var box_end := Handset.content().end
 	for action in buttons.keys():
 		var sprite: Sprite2D = buttons[action]
 		var offset: Vector2 = sprite.get_meta("offset")
 		var base: float = sprite.get_meta("scale")
 		var down: bool = held[action]
-		sprite.position = origin + offset
+		if Handset.on:
+			var spot: Vector2 = sprite.get_meta("spot")
+			sprite.position = box_end + Handset.dip_v(spot)
+			var want_tall := Handset.dip(84.0 if action == "jump" or action == "burst" else 72.0)
+			base = float(sprite.get_meta("scale")) * (want_tall / float(sprite.get_meta("tall")))
+		else:
+			sprite.position = origin + offset
 		var want_a := 1.0 if down else 0.8
 		if action == "burst" and not Game.moth_burst:
 			want_a = 0.22
@@ -243,7 +258,12 @@ func _process(delta: float) -> void:
 	if stick_index == -1:
 		# At rest the ring waits, faint, where the left thumb falls.
 		var view := get_viewport().get_visible_rect().size
-		var rest := Vector2(box.position.x + 220.0, box.end.y - 220.0) if Handset.on else Vector2(290.0, view.y - 270.0)
+		var rest := Vector2(box.position.x + Handset.dip(108.0), box.end.y - Handset.dip(128.0)) if Handset.on else Vector2(290.0, view.y - 270.0)
+		if Handset.on:
+			var fit := Handset.dip(132.0) / RING_SIZE
+			if not ring.has_meta("fit"):
+				ring.set_meta("fit", ring.scale.x)
+			ring.scale = Vector2.ONE * float(ring.get_meta("fit")) * fit
 		ring.position = ring.position.lerp(rest, 1.0 - exp(-7.0 * delta))
 		ring.modulate.a = lerpf(ring.modulate.a, 0.2, 1.0 - exp(-6.0 * delta))
 		knob.modulate.a = lerpf(knob.modulate.a, 0.0, 1.0 - exp(-10.0 * delta))
@@ -297,20 +317,31 @@ func _layout_menu() -> void:
 	var box := Handset.content()
 	var mid := box.position + box.size * 0.5
 	var wide := minf(1100.0, box.size.x - 48.0)
-	_place(pause_title, Vector2(mid.x - wide * 0.5, box.position.y + 28.0), wide, 72)
+	var title_h := 72.0
+	if Handset.on:
+		wide = minf(box.size.x - Handset.dip(16.0), maxf(box.size.x * 0.88, Handset.dip(280.0)))
+		title_h = Handset.dip(40.0)
+	_place(pause_title, Vector2(mid.x - wide * 0.5, box.position.y + (Handset.dip(16.0) if Handset.on else 28.0)), wide, title_h)
 	# Resume sits on the center of the screen, so a touch there still wakes the breath.
 	var slots := [1, 0, 2, 3, 4, 5, 6]
 	var step := 46.0 if box.size.y < 980.0 else 54.0
+	if Handset.on:
+		step = maxf(step, Handset.dip(46.0))
 	for i in menu_rows.size():
 		var slot: int = slots[i]
 		_place(menu_rows[i], Vector2(mid.x - wide * 0.5, mid.y - 26.0 + (float(slot) - 1.0) * step), wide, step)
-	_place(pause_hint, Vector2(mid.x - wide * 0.5, box.end.y - 64.0), wide, 48)
+	var hint_lift := Handset.dip(44.0) if Handset.on else 64.0
+	_place(pause_hint, Vector2(mid.x - wide * 0.5, box.end.y - hint_lift), wide, Handset.dip(32.0) if Handset.on else 48.0)
 	_place(help_label, Vector2(box.position.x + 36.0, box.position.y + 36.0), box.size.x - 72.0, box.size.y - 96.0)
 
 func _refresh_menu() -> void:
 	var by_hand := InputDevice.runes_on() or InputDevice.last == "touch"
 	help_label.visible = help_open
 	pause_title.visible = not help_open
+	if Handset.on:
+		pause_title.add_theme_font_size_override("font_size", int(Handset.dip(28.0)))
+		pause_hint.add_theme_font_size_override("font_size", int(Handset.dip(16.0)))
+		help_label.add_theme_font_size_override("font_size", int(Handset.dip(16.0)))
 	for i in menu_rows.size():
 		var row := menu_rows[i]
 		row.visible = not help_open
@@ -318,7 +349,10 @@ func _refresh_menu() -> void:
 		row.text = mark + _menu_text(i)
 		var hot := i == menu_index
 		row.add_theme_color_override("font_color", Color("f6e2b0") if hot else Color(0.72, 0.62, 0.5))
-		row.add_theme_font_size_override("font_size", 40 if hot else 32)
+		var row_size := 40 if hot else 32
+		if Handset.on:
+			row_size = int(Handset.dip(22.0 if hot else 18.0))
+		row.add_theme_font_size_override("font_size", row_size)
 	if help_open:
 		help_label.text = _help_text(by_hand)
 	else:
@@ -329,7 +363,7 @@ func _help_text(by_hand: bool) -> String:
 	var move := "the stick, or A and D" if by_hand else "A and D, or the stick"
 	return "\n".join([
 		"Move with %s." % move,
-		"Leap with %s. Hold it and the jump carries farther." % InputDevice.jump_word(),
+		"Leap with %s. Hold it and the jump carries farther. Leap again in the air, once the moths are in the cloak." % InputDevice.jump_word(),
 		"Hold %s to pour the lantern. Light quiets the small fears and wakes glass." % InputDevice.lantern_word(),
 		"Strike with %s. Three blows. In the air, strike downward to bounce." % InputDevice.strike_word(),
 		"Hold %s. The cloak catches a blow from the front." % InputDevice.guard_word(),
@@ -437,6 +471,10 @@ func _touch(event: InputEventScreenTouch) -> void:
 	if event.pressed and Game.talking and Game.speech != null:
 		Game.speech.advance()
 		return
+	if event.pressed and _rune_at(event.position) != "":
+		# A rune owns the touch. The world behind it must not swallow a second leap.
+		_press_at(event.position, event.index)
+		return
 	if event.pressed:
 		var keeper := get_tree().get_first_node_in_group("player") as Ivo
 		if keeper:
@@ -449,7 +487,8 @@ func _touch(event: InputEventScreenTouch) -> void:
 			_set_paused(true)
 			return
 		var view := get_viewport().get_visible_rect().size
-		if event.position.x < view.x * 0.48 and stick_index < 0:
+		var stick_span := 0.42 if Handset.portrait() else 0.48
+		if event.position.x < view.x * stick_span and stick_index < 0:
 			stick_index = event.index
 			stick_origin = event.position
 			ring.position = stick_origin
@@ -464,19 +503,30 @@ func _touch(event: InputEventScreenTouch) -> void:
 		_lift(event.index)
 
 # Each finger owns the rune it landed on, so lifting one never drops another.
-func _press_at(at: Vector2, finger: int) -> void:
+func _reach() -> float:
+	return Handset.dip(72.0) if Handset.on else REACH
+
+func _rune_at(at: Vector2) -> String:
 	var best := ""
-	var best_d := 132.0 if Handset.on else REACH
+	var best_d := _reach()
 	for action in buttons.keys():
 		var sprite: Sprite2D = buttons[action]
 		var d := sprite.position.distance_to(at)
 		if d < best_d:
 			best = action
 			best_d = d
+	return best
+
+func _press_at(at: Vector2, finger: int) -> void:
+	var best := _rune_at(at)
 	if best == "":
 		return
 	if best == "burst" and not Game.moth_burst:
 		return
+	# A finger already down on this rune would swallow the next tap, and the second leap never arrives.
+	if held.get(best, false):
+		Input.action_release(best)
+		held[best] = false
 	Input.action_press(best)
 	held[best] = true
 	fingers[finger] = best

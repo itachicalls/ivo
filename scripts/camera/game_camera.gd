@@ -37,7 +37,7 @@ func frame(room_zoom: float, lift: float) -> void:
 	staged = false
 	stage_blend = 0.0
 	stage_zoom = base_zoom
-	zoom_now = base_zoom
+	zoom_now = base_zoom * _hand_factor()
 	zoom = Vector2(zoom_now, zoom_now)
 
 func _physics_process(delta: float) -> void:
@@ -45,18 +45,32 @@ func _physics_process(delta: float) -> void:
 	if body == null:
 		return
 	Game.trauma = maxf(0.0, Game.trauma - delta * 1.7)
-	var lead := body.facing * 130.0 + clampf(body.velocity.x * 0.12, -60.0, 60.0)
+	var ahead := 70.0 if Handset.on and Handset.portrait() else 190.0
+	var lead := body.facing * (ahead * 0.7) + clampf(body.velocity.x * 0.12, -60.0, 60.0)
 	look = lerpf(look, lead, 1.0 - exp(-2.2 * delta))
 	drop = lerpf(drop, clampf(body.velocity.y * 0.06, -30.0, 110.0), 1.0 - exp(-4.0 * delta))
 	var shake := Vector2.ZERO
 	if Game.shake_enabled:
 		var mag := Game.trauma * Game.trauma * 22.0
 		shake = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * mag
-	var follow := Vector2(clampf(look, -190.0, 190.0), drop)
+	var cap := 70.0 if Handset.on and Handset.portrait() else 190.0
+	var follow := Vector2(clampf(look, -cap, cap), drop)
 	stage_blend = move_toward(stage_blend, 1.0 if staged else 0.0, delta * 1.1)
 	var ease_in := smoothstep(0.0, 1.0, stage_blend)
 	if staged:
 		stage_shift = stage_point - global_position
 	offset = follow.lerp(stage_shift, ease_in) + shake
-	zoom_now = lerpf(zoom_now, stage_zoom, 1.0 - exp(-2.4 * delta))
+	var goal := stage_zoom * _hand_factor()
+	zoom_now = lerpf(zoom_now, goal, 1.0 - exp(-2.4 * delta))
 	zoom = Vector2(zoom_now, zoom_now)
+
+## A phone shows the same rooms as a desk, so without this the keeper is a speck. Closer on a short glass, and closer still when the glass is tall.
+func _hand_factor() -> float:
+	if not Handset.on:
+		return 1.0
+	var view := get_viewport().get_visible_rect().size
+	if view.x < 8.0 or view.y < 8.0:
+		return 1.0
+	if Handset.portrait():
+		return clampf(maxf(view.x / 720.0, view.y / 980.0), 1.35, 4.0)
+	return clampf(view.y / 640.0, 1.28, 2.05)

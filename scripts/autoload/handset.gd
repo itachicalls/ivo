@@ -12,12 +12,67 @@ var bottom := 0.0
 var live_puffs := 0
 
 func _ready() -> void:
-	on = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	_sense()
 	if on:
 		DisplayServer.screen_set_keep_on(true)
 		Engine.max_fps = 60
-	get_tree().root.size_changed.connect(measure)
+	get_tree().root.size_changed.connect(_on_resize)
 	measure()
+
+func _on_resize() -> void:
+	_sense()
+	measure()
+
+## A phone in the browser does not always carry the mobile feature tag. A small touch glass does.
+func _sense() -> void:
+	var native := OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	var web_hand := false
+	if OS.has_feature("web"):
+		var short := _js("Math.min(window.innerWidth||0, window.innerHeight||0)")
+		var touch := _js("(navigator.maxTouchPoints||0)>0?1:0")
+		web_hand = touch > 0.5 and short > 0.0 and short < 1100.0
+	if native or web_hand:
+		on = true
+		DisplayServer.screen_set_keep_on(true)
+		Engine.max_fps = 60
+
+func _js(code: String) -> float:
+	if not OS.has_feature("web"):
+		return 0.0
+	var v: Variant = JavaScriptBridge.eval(code, true)
+	if v == null or not (v is float or v is int):
+		return 0.0
+	return float(v)
+
+func portrait() -> bool:
+	var view := get_viewport().get_visible_rect().size
+	return view.y > view.x * 1.05
+
+## How many logical pixels sit in one point of the glass. The canvas is far larger than the screen, and a 3x phone packs several pixels into a point.
+func glass_scale() -> float:
+	var view := get_viewport().get_visible_rect().size
+	var win := DisplayServer.window_get_size()
+	var scale := 1.0
+	if win.x > 2 and win.y > 2:
+		scale = maxf(view.x / float(win.x), view.y / float(win.y))
+	# A browser already reports its size in points. A native phone reports device pixels, so the density brings those back to points.
+	if not OS.has_feature("web"):
+		var density := DisplayServer.screen_get_scale()
+		if density > 1.01:
+			scale *= density
+	if OS.has_feature("web"):
+		var iw := _js("window.innerWidth||0")
+		var ih := _js("window.innerHeight||0")
+		if iw > 2.0 and ih > 2.0:
+			scale = maxf(scale, maxf(view.x / iw, view.y / ih))
+	return maxf(1.0, scale)
+
+func dip(screen_px: float) -> float:
+	return screen_px * glass_scale()
+
+func dip_v(screen_px: Vector2) -> Vector2:
+	var s := glass_scale()
+	return screen_px * s
 
 func measure() -> void:
 	left = 0.0
@@ -32,20 +87,23 @@ func measure() -> void:
 		return
 	var safe := DisplayServer.get_display_safe_area()
 	var screen := DisplayServer.screen_get_size()
-	var view := get_viewport().get_visible_rect().size
-	var sx := view.x / float(win.x)
-	var sy := view.y / float(win.y)
-	left = maxf(0.0, float(safe.position.x)) * sx
-	top = maxf(0.0, float(safe.position.y)) * sy
-	right = maxf(0.0, float(screen.x - safe.end.x)) * sx
-	bottom = maxf(0.0, float(screen.y - safe.end.y)) * sy
+	# A small window on a desk must not treat the rest of the monitor as a notch.
+	var same := absi(screen.x - win.x) < 96 and absi(screen.y - win.y) < 96
+	if same and safe.size.x > 2 and safe.size.y > 2:
+		var view := get_viewport().get_visible_rect().size
+		var sx := view.x / float(win.x)
+		var sy := view.y / float(win.y)
+		left = maxf(0.0, float(safe.position.x)) * sx
+		top = maxf(0.0, float(safe.position.y)) * sy
+		right = maxf(0.0, float(screen.x - safe.end.x)) * sx
+		bottom = maxf(0.0, float(screen.y - safe.end.y)) * sy
 	_thumb_air()
 
 func _thumb_air() -> void:
-	left = maxf(left, 56.0)
-	right = maxf(right, 56.0)
-	bottom = maxf(bottom, 40.0)
-	top = maxf(top, 28.0)
+	left = maxf(left, dip(22.0))
+	right = maxf(right, dip(22.0))
+	bottom = maxf(bottom, dip(28.0))
+	top = maxf(top, dip(12.0))
 
 ## The same rectangle, in the world, so a line spoken beside a cage can be kept on the glass.
 func world_view() -> Rect2:

@@ -311,7 +311,10 @@ func _process(delta: float) -> void:
 		return
 	var box := Handset.content()
 	var wide := minf(1320.0, box.size.x - 72.0)
-	_anchor_low(words, wide, 190.0, 72.0)
+	if Handset.on:
+		words.add_theme_font_size_override("font_size", int(Handset.dip(22.0)))
+		wide = minf(wide, box.size.x - Handset.dip(24.0))
+	_anchor_low(words, wide, 190.0 if not Handset.on else Handset.dip(96.0), 72.0)
 	_anchor_low(pool, wide + 120.0, 280.0, 28.0)
 	lock = maxf(0.0, lock - delta)
 	var shot: Dictionary = shots[shot_i]
