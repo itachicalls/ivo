@@ -1,0 +1,10 @@
+.godot/
+tour_shots/
+export/
+build/
+*.apk
+*.aab
+*.ipa
+Thumbs.db
+Desktop.ini
+.DS_Store

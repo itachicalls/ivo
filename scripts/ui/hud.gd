@@ -1,0 +1,536 @@
+class_name Hud
+extends CanvasLayer
+
+var mask: TextureRect
+var cracks: TextureRect
+var pause_layer: Control
+var runes: Node2D
+var stick_index := -1
+var stick_origin := Vector2.ZERO
+var ring: Sprite2D
+var knob: Sprite2D
+var buttons := {}
+var held := {}
+var fingers := {}
+var pause_hint: Label
+var pause_keys: Label
+var pause_title: Label
+var help_label: Label
+var menu_rows: Array[Label] = []
+var menu_index := 0
+var help_open := false
+const GLYPH := 150.0
+const RING_SIZE := 250.0
+const REACH := 108.0
+const STICK_THROW := 105.0
+
+var bars: Array[ColorRect] = []
+var tally: Array[TextureRect] = []
+var cinema := 0.0
+
+func _ready() -> void:
+	layer = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var vig := ColorRect.new()
+	vig.color = Color(0, 0, 0, 0)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/vignette.gdshader")
+	mat.set_shader_parameter("strength", 0.55)
+	vig.material = mat
+	add_child(vig)
+	_bars()
+	_mask()
+	_tally()
+	_runes()
+	_pause()
+	Game.health_changed.connect(_refresh_mask)
+	Game.glints_changed.connect(_refresh_tally)
+	_refresh_mask()
+	_refresh_tally()
+
+func _mask() -> void:
+	mask = TextureRect.new()
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mask.position = Vector2(36, 28)
+	mask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mask.custom_minimum_size = Vector2(86, 110)
+	mask.size = Vector2(86, 110)
+	if ResourceLoader.exists(Art.MASK):
+		mask.texture = load(Art.MASK)
+	add_child(mask)
+	cracks = TextureRect.new()
+	cracks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cracks.position = mask.position
+	cracks.size = mask.size
+	cracks.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	if ResourceLoader.exists(Art.CRACKS):
+		cracks.texture = load(Art.CRACKS)
+	add_child(cracks)
+
+func _bars() -> void:
+	for i in 2:
+		var bar := ColorRect.new()
+		bar.color = Color(0.03, 0.015, 0.05, 1.0)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.anchor_left = 0.0
+		bar.anchor_right = 1.0
+		bar.anchor_top = float(i)
+		bar.anchor_bottom = float(i)
+		bar.offset_top = 0.0
+		bar.offset_bottom = 0.0
+		add_child(bar)
+		bars.append(bar)
+
+func _tally() -> void:
+	if not ResourceLoader.exists(Art.GLINT):
+		return
+	for i in 4:
+		var glint := TextureRect.new()
+		glint.texture = load(Art.GLINT)
+		glint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		glint.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		glint.size = Vector2(22, 28)
+		glint.position = Vector2(134 + i * 26, 46 + (i % 2) * 8)
+		add_child(glint)
+		tally.append(glint)
+
+func _refresh_tally() -> void:
+	var have := Game.glints % 5
+	for i in tally.size():
+		tally[i].modulate = Color(1.2, 1.1, 1.0, 1.0) if i < have else Color(0.5, 0.45, 0.7, 0.16)
+
+func _refresh_mask() -> void:
+	var hurt := 1.0 - float(Game.health) / float(Game.health_max)
+	cracks.modulate.a = hurt
+	mask.modulate = Color(1, 1, 1).lerp(Color(1.0, 0.72, 0.62), hurt * 0.45)
+
+func _runes() -> void:
+	var dock := Control.new()
+	dock.name = "RuneDock"
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dock.anchor_left = 1.0
+	dock.anchor_top = 1.0
+	dock.anchor_right = 1.0
+	dock.anchor_bottom = 1.0
+	dock.offset_left = -640.0
+	dock.offset_top = -450.0
+	dock.offset_right = -40.0
+	dock.offset_bottom = -30.0
+	add_child(dock)
+	runes = Node2D.new()
+	add_child(runes)
+	ring = Sprite2D.new()
+	_fit(ring, Art.RUNE_RING, RING_SIZE)
+	ring.modulate.a = 0.0
+	runes.add_child(ring)
+	knob = Sprite2D.new()
+	_fit(knob, Art.MOTH_SMALL, 78.0)
+	knob.modulate.a = 0.0
+	runes.add_child(knob)
+	# Under the right thumb: leap lowest, the strike beside it, the moths
+	# above the leap where the thumb slides in the air, the lantern to hold.
+	_rune("jump", Art.RUNE_JUMP, Vector2(470, 300))
+	_rune("strike", Art.RUNE_STRIKE, Vector2(250, 320))
+	_rune("lantern", Art.RUNE_LANTERN, Vector2(310, 110))
+	_rune("burst", Art.RUNE_BURST, Vector2(520, 90))
+	_rune("guard", Art.GLINT, Vector2(90, 210), 110.0)
+	_rune("throw", Art.SHARD, Vector2(90, 40), 110.0)
+	dock.set_meta("slots", true)
+
+# Sizes a painting by where its paint is, not by the empty air around it.
+func _fit(sprite: Sprite2D, path: String, tall: float) -> float:
+	if not ResourceLoader.exists(path):
+		return 1.0
+	var tex: Texture2D = load(path)
+	var used := Art.painted_rect(tex)
+	sprite.texture = tex
+	sprite.region_enabled = true
+	sprite.region_rect = used
+	var sc := tall / maxf(1.0, used.size.y)
+	sprite.scale = Vector2(sc, sc)
+	return sc
+
+func _rune(action: String, path: String, offset: Vector2, tall: float = GLYPH) -> void:
+	var sprite := Sprite2D.new()
+	var sc := _fit(sprite, path, tall)
+	sprite.position = offset
+	sprite.set_meta("offset", offset)
+	sprite.set_meta("action", action)
+	sprite.set_meta("scale", sc)
+	runes.add_child(sprite)
+	buttons[action] = sprite
+	held[action] = false
+
+func _pause() -> void:
+	pause_layer = Control.new()
+	pause_layer.visible = false
+	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(pause_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.015, 0.07, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_layer.add_child(dim)
+	pause_title = _label("The breath holds.", 60, Vector2.ZERO)
+	pause_layer.add_child(pause_title)
+	for _i in 7:
+		var row := _label("", 36, Vector2.ZERO)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pause_layer.add_child(row)
+		menu_rows.append(row)
+	# Kept so older reads of the pause screen still find the nodes.
+	pause_keys = menu_rows[0]
+	pause_hint = _label("", 24, Vector2.ZERO)
+	pause_layer.add_child(pause_hint)
+	help_label = _label("", 30, Vector2.ZERO)
+	help_label.visible = false
+	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pause_layer.add_child(help_label)
+
+func _label(text: String, size: int, at: Vector2) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	label.position = at
+	label.size = Vector2(1200, 80)
+	label.position.x = -600
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", Color("f0c27a"))
+	if ResourceLoader.exists("res://assets/fonts/CormorantGaramond-Regular.ttf"):
+		label.add_theme_font_override("font", load("res://assets/fonts/CormorantGaramond-Regular.ttf"))
+	return label
+
+func _process(delta: float) -> void:
+	cinema = lerpf(cinema, 1.0 if Game.talking else 0.0, 1.0 - exp(-5.0 * delta))
+	if bars.size() == 2:
+		bars[0].offset_bottom = cinema * 92.0
+		bars[1].offset_top = -cinema * 92.0
+	var box := Handset.content()
+	if Handset.on:
+		mask.position = box.position + Vector2(20, 10)
+		cracks.position = mask.position
+		for i in tally.size():
+			tally[i].position = mask.position + Vector2(98 + i * 26, 18 + (i % 2) * 8)
+		var dock_node := get_node_or_null("RuneDock") as Control
+		if dock_node:
+			dock_node.offset_right = -40.0 - Handset.right
+			dock_node.offset_bottom = -30.0 - Handset.bottom
+	var show := (InputDevice.touch_seen or Game.force_touch)
+	runes.visible = show
+	# While someone is speaking any touch turns the page, so the runes step back.
+	runes.modulate.a = clampf(1.0 - cinema * 1.6, 0.0, 1.0)
+	Input.emulate_touch_from_mouse = Game.force_touch
+	var dock := get_node_or_null("RuneDock") as Control
+	var origin := dock.get_global_rect().position if dock else Vector2.ZERO
+	var blend := 1.0 - exp(-16.0 * delta)
+	for action in buttons.keys():
+		var sprite: Sprite2D = buttons[action]
+		var offset: Vector2 = sprite.get_meta("offset")
+		var base: float = sprite.get_meta("scale")
+		var down: bool = held[action]
+		sprite.position = origin + offset
+		var want_a := 1.0 if down else 0.8
+		if action == "burst" and not Game.moth_burst:
+			want_a = 0.22
+		sprite.modulate.a = lerpf(sprite.modulate.a, want_a, blend)
+		var want_s := base * (1.14 if down else 1.0)
+		sprite.scale = sprite.scale.lerp(Vector2(want_s, want_s), blend)
+	if stick_index == -1:
+		# At rest the ring waits, faint, where the left thumb falls.
+		var view := get_viewport().get_visible_rect().size
+		var rest := Vector2(box.position.x + 220.0, box.end.y - 220.0) if Handset.on else Vector2(290.0, view.y - 270.0)
+		ring.position = ring.position.lerp(rest, 1.0 - exp(-7.0 * delta))
+		ring.modulate.a = lerpf(ring.modulate.a, 0.2, 1.0 - exp(-6.0 * delta))
+		knob.modulate.a = lerpf(knob.modulate.a, 0.0, 1.0 - exp(-10.0 * delta))
+	else:
+		knob.modulate.a = lerpf(knob.modulate.a, 0.95, 1.0 - exp(-14.0 * delta))
+		knob.scale.y = absf(knob.scale.x) * (0.45 + 0.55 * absf(sin(Time.get_ticks_msec() * 0.02)))
+	if pause_layer.visible:
+		_layout_menu()
+		_refresh_menu()
+	# The mask, the tally and the runes step back while a painting has the screen.
+	var plain := not _scene_showing()
+	mask.visible = plain
+	cracks.visible = plain
+	for glint in tally:
+		glint.visible = plain
+	if Input.is_action_just_pressed("pause") and plain:
+		if not pause_layer.visible:
+			_set_paused(true)
+		elif help_open:
+			help_open = false
+			AudioBed.play("ui_back")
+		else:
+			_set_paused(false)
+
+func _scene_showing() -> bool:
+	return Game.director != null and Game.director.showing()
+
+func _menu_text(i: int) -> String:
+	match i:
+		0:
+			return "Resume"
+		1:
+			return "How to play"
+		2:
+			return "Screen tremble    %s" % ("on" if Game.shake_enabled else "off")
+		3:
+			return "Music    %s" % ("on" if Game.music_enabled else "off")
+		4:
+			return "Touch runes    %s" % ("on" if Game.force_touch else "off")
+		5:
+			return "The names"
+		_:
+			return "Return to the title"
+
+func _place(label: Label, at: Vector2, wide: float, tall: float) -> void:
+	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	label.position = at
+	label.size = Vector2(wide, tall)
+
+func _layout_menu() -> void:
+	var box := Handset.content()
+	var mid := box.position + box.size * 0.5
+	var wide := minf(1100.0, box.size.x - 48.0)
+	_place(pause_title, Vector2(mid.x - wide * 0.5, box.position.y + 28.0), wide, 72)
+	# Resume sits on the center of the screen, so a touch there still wakes the breath.
+	var slots := [1, 0, 2, 3, 4, 5, 6]
+	var step := 46.0 if box.size.y < 980.0 else 54.0
+	for i in menu_rows.size():
+		var slot: int = slots[i]
+		_place(menu_rows[i], Vector2(mid.x - wide * 0.5, mid.y - 26.0 + (float(slot) - 1.0) * step), wide, step)
+	_place(pause_hint, Vector2(mid.x - wide * 0.5, box.end.y - 64.0), wide, 48)
+	_place(help_label, Vector2(box.position.x + 36.0, box.position.y + 36.0), box.size.x - 72.0, box.size.y - 96.0)
+
+func _refresh_menu() -> void:
+	var by_hand := Game.force_touch or InputDevice.last == "touch"
+	help_label.visible = help_open
+	pause_title.visible = not help_open
+	for i in menu_rows.size():
+		var row := menu_rows[i]
+		row.visible = not help_open
+		var mark := ">  " if i == menu_index else "    "
+		row.text = mark + _menu_text(i)
+		var hot := i == menu_index
+		row.add_theme_color_override("font_color", Color("f6e2b0") if hot else Color(0.72, 0.62, 0.5))
+		row.add_theme_font_size_override("font_size", 40 if hot else 32)
+	if help_open:
+		help_label.text = _help_text(by_hand)
+	else:
+		pause_hint.text = "Up and down choose. E confirms. Esc resumes." if not by_hand else "A touch chooses. A touch in the middle resumes."
+
+func _help_text(by_hand: bool) -> String:
+	var close := "A touch closes this page." if by_hand else "E or Esc closes this page."
+	var move := "the stick, or A and D" if by_hand else "A and D, or the stick"
+	return "\n".join([
+		"Move with %s." % move,
+		"Leap with %s. Hold it and the jump carries farther." % InputDevice.jump_word(),
+		"Hold %s to pour the lantern. Light quiets the small fears and wakes glass." % InputDevice.lantern_word(),
+		"Strike with %s. Three blows. In the air, strike downward to bounce." % InputDevice.strike_word(),
+		"Hold %s. The cloak catches a blow from the front." % InputDevice.guard_word(),
+		"%s throws a shard of light. It bends toward a creature in front of you." % InputDevice.throw_word(),
+		"%s listens, when a moth is waiting." % InputDevice.listen_word(),
+		"Leap into a vine. Leap again to let go.",
+		"After the moths are in the cloak, %s in the air is a second leap." % InputDevice.burst_word(),
+		"Over water, hold %s on a reflection. Held, it will bear you for a while." % InputDevice.lantern_word(),
+		"A thing in armour is struck from behind, or from above.",
+		"%s pauses." % InputDevice.pause_word(),
+		"",
+		close,
+	])
+
+func _row_at(at: Vector2) -> int:
+	for i in menu_rows.size():
+		if not menu_rows[i].visible:
+			continue
+		if menu_rows[i].get_global_rect().grow(16.0 if Handset.on else 8.0).has_point(at):
+			return i
+	return -1
+
+func _activate(i: int) -> void:
+	if i != 0:
+		AudioBed.play("ui_ok")
+	match i:
+		0:
+			_set_paused(false)
+		1:
+			help_open = true
+		2:
+			Game.shake_enabled = not Game.shake_enabled
+			SaveGame.write_save()
+			SaveGame.save_settings()
+		3:
+			Game.music_enabled = not Game.music_enabled
+			AudioBed.apply_music()
+			SaveGame.write_save()
+			SaveGame.save_settings()
+		4:
+			Game.force_touch = not Game.force_touch
+			SaveGame.write_save()
+			SaveGame.save_settings()
+		5:
+			_set_paused(false)
+			_read_names()
+		6:
+			_set_paused(false)
+			Game.travel_requested.emit("__title", "")
+
+# The names of everyone whose work is in the game, then back to where the breath was held.
+func _read_names() -> void:
+	if Game.director == null or Game.talking:
+		return
+	await Game.director.credits()
+	AudioBed.music(AudioBed.room_music(Game.room))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if pause_layer.visible and event is InputEventKey and event.pressed and not event.echo:
+		var key := (event as InputEventKey).keycode
+		if help_open and key != KEY_ESCAPE:
+			if key == KEY_E or key == KEY_ENTER or key == KEY_SPACE or key == KEY_Z:
+				help_open = false
+			return
+		match key:
+			KEY_UP, KEY_W:
+				menu_index = posmod(menu_index - 1, menu_rows.size())
+				AudioBed.play("ui_move")
+			KEY_DOWN, KEY_S:
+				menu_index = posmod(menu_index + 1, menu_rows.size())
+				AudioBed.play("ui_move")
+			KEY_E, KEY_ENTER, KEY_SPACE, KEY_Z:
+				_activate(menu_index)
+			KEY_1:
+				_activate(1)
+			KEY_2:
+				_activate(2)
+			KEY_3:
+				_activate(3)
+			KEY_4:
+				_activate(4)
+			KEY_5:
+				_activate(5)
+			KEY_6:
+				_activate(6)
+		return
+	if pause_layer.visible and event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		_pointer((event as InputEventMouseButton).position)
+		return
+	if pause_layer.visible:
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			_pointer((event as InputEventScreenTouch).position)
+		return
+	if not runes.visible:
+		return
+	if event is InputEventScreenTouch:
+		_touch(event)
+	elif event is InputEventScreenDrag and event.index == stick_index:
+		var drag: Vector2 = (event as InputEventScreenDrag).position - stick_origin
+		InputDevice.set_move(clampf(drag.x / (STICK_THROW * 0.8), -1.0, 1.0))
+		knob.position = stick_origin + drag.limit_length(STICK_THROW)
+
+func _touch(event: InputEventScreenTouch) -> void:
+	if event.pressed and Game.talking and Game.speech != null:
+		Game.speech.advance()
+		return
+	if event.pressed:
+		var keeper := get_tree().get_first_node_in_group("player") as Ivo
+		if keeper:
+			var world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
+			if keeper.listen_at(world):
+				return
+	if event.pressed:
+		# The mask is the only thing in the corner; touching it holds the breath.
+		if Rect2(mask.position - Vector2(30, 24), mask.size + Vector2(60, 48)).has_point(event.position):
+			_set_paused(true)
+			return
+		var view := get_viewport().get_visible_rect().size
+		if event.position.x < view.x * 0.48 and stick_index < 0:
+			stick_index = event.index
+			stick_origin = event.position
+			ring.position = stick_origin
+			knob.position = stick_origin
+			ring.modulate.a = 0.85
+		else:
+			_press_at(event.position, event.index)
+	else:
+		if event.index == stick_index:
+			stick_index = -1
+			InputDevice.set_move(0.0)
+		_lift(event.index)
+
+# Each finger owns the rune it landed on, so lifting one never drops another.
+func _press_at(at: Vector2, finger: int) -> void:
+	var best := ""
+	var best_d := 132.0 if Handset.on else REACH
+	for action in buttons.keys():
+		var sprite: Sprite2D = buttons[action]
+		var d := sprite.position.distance_to(at)
+		if d < best_d:
+			best = action
+			best_d = d
+	if best == "":
+		return
+	if best == "burst" and not Game.moth_burst:
+		return
+	Input.action_press(best)
+	held[best] = true
+	fingers[finger] = best
+
+func _lift(finger: int) -> void:
+	if not fingers.has(finger):
+		return
+	var action: String = fingers[finger]
+	fingers.erase(finger)
+	if action in fingers.values():
+		return
+	Input.action_release(action)
+	held[action] = false
+
+func _release_all() -> void:
+	fingers.clear()
+	for action in held.keys():
+		if held[action]:
+			Input.action_release(action)
+			held[action] = false
+	if stick_index != -1:
+		stick_index = -1
+		InputDevice.set_move(0.0)
+
+func _pointer(at: Vector2) -> void:
+	if help_open:
+		help_open = false
+		return
+	var row := _row_at(at)
+	# Empty space, and the center row, both resume. A listed row does what it says.
+	if row <= 0:
+		_activate(0)
+	else:
+		menu_index = row
+		_activate(row)
+
+## True when the breath was already held, and this gesture let it go.
+func retreat() -> bool:
+	if pause_layer == null or not pause_layer.visible:
+		return false
+	if help_open:
+		help_open = false
+		AudioBed.play("ui_back")
+	else:
+		_set_paused(false)
+	return true
+
+func _set_paused(value: bool) -> void:
+	if value:
+		_release_all()
+		help_open = false
+		menu_index = 0
+		_layout_menu()
+		_refresh_menu()
+	if value != pause_layer.visible:
+		AudioBed.play("ui_ok" if value else "ui_back")
+	pause_layer.visible = value
+	get_tree().paused = value
