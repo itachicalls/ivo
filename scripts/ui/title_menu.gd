@@ -140,7 +140,7 @@ func _fill() -> void:
 			sub.text = ""
 			items.append(["shake", "Screen tremble    %s" % _on(Game.shake_enabled)])
 			items.append(["music", "Music    %s" % _on(Game.music_enabled)])
-			items.append(["touch", "Touch controls    %s" % _on(Game.force_touch)])
+			items.append(["touch", "Touch controls    %s" % _on(InputDevice.runes_on())])
 			items.append(["back", "Back"])
 		"help":
 			heading.text = "How to play"
@@ -331,7 +331,7 @@ func _place(label: Label, mid_x: float, y: float, tall: float, size: int, wide: 
 	label.add_theme_font_size_override("font_size", size)
 
 func _paint() -> void:
-	var by_hand := Game.force_touch or InputDevice.last == "touch"
+	var by_hand := InputDevice.runes_on() or InputDevice.last == "touch"
 	if page == "help" or page == "confirm":
 		hint.text = "A touch returns." if by_hand else "E confirms.  Esc returns."
 	elif page == "options":
@@ -358,11 +358,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_hover((event as InputEventMouseMotion).position)
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		_press_at((event as InputEventMouseButton).position)
+		if InputDevice.accept_pointer(event):
+			_press_at((event as InputEventMouseButton).position)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
-		_press_at((event as InputEventScreenTouch).position)
+		if InputDevice.accept_pointer(event):
+			_press_at((event as InputEventScreenTouch).position)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -472,7 +474,7 @@ func _activate() -> void:
 			AudioBed.play("ui_ok")
 			_fill()
 		"touch":
-			Game.force_touch = not Game.force_touch
+			InputDevice.set_runes(not InputDevice.runes_on())
 			SaveGame.save_settings()
 			AudioBed.play("ui_ok")
 			_fill()

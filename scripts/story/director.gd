@@ -309,6 +309,10 @@ func _process(delta: float) -> void:
 		return
 	if mode != "panels":
 		return
+	var box := Handset.content()
+	var wide := minf(1320.0, box.size.x - 72.0)
+	_anchor_low(words, wide, 190.0, 72.0)
+	_anchor_low(pool, wide + 120.0, 280.0, 28.0)
 	lock = maxf(0.0, lock - delta)
 	var shot: Dictionary = shots[shot_i]
 	var lines: Array = shot.get("lines", [])

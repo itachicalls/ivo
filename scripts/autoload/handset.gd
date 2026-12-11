@@ -47,6 +47,30 @@ func _thumb_air() -> void:
 	bottom = maxf(bottom, 40.0)
 	top = maxf(top, 28.0)
 
+## The same rectangle, in the world, so a line spoken beside a cage can be kept on the glass.
+func world_view() -> Rect2:
+	var box := content()
+	var inv := get_viewport().get_canvas_transform().affine_inverse()
+	var a := inv * box.position
+	var b := inv * box.end
+	return Rect2(a, b - a).abs()
+
+## Pull a world-space line back inside the glass and let it wrap to the width that remains.
+func hold_on_screen(node: Node2D, label: Label, cap: float, tall: float) -> void:
+	var world := world_view()
+	if world.size.x < 8.0 or world.size.y < 8.0:
+		return
+	var margin := 40.0
+	var wide := clampf(world.size.x - margin * 2.0, 220.0, cap)
+	label.size = Vector2(wide, tall)
+	label.position = Vector2(-wide * 0.5, -tall + 36.0)
+	var half := wide * 0.5
+	var x := clampf(node.global_position.x, world.position.x + half, world.end.x - half)
+	var top := world.position.y + tall * 0.35
+	var bot := world.end.y - 32.0
+	var y := clampf(node.global_position.y, top, maxf(top, bot))
+	node.global_position = Vector2(x, y)
+
 ## The rectangle the words and the thumbs are allowed to use.
 func content() -> Rect2:
 	var view := get_viewport().get_visible_rect().size

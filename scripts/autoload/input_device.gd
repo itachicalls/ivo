@@ -2,6 +2,9 @@ extends Node
 
 var last := "key"
 var touch_seen := false
+## The player turned the runes off. A later click must not switch them back on.
+var runes_held_off := false
+var _pointer_frame := -1
 
 func _ready() -> void:
 	_action("move_left")
@@ -62,10 +65,36 @@ func _axis(action: String, axis: JoyAxis, value: float) -> void:
 	ev.axis_value = value
 	InputMap.action_add_event(action, ev)
 
+## One physical press. A finger is also delivered as a mouse, and a mouse as a finger while the runes are on.
+func accept_pointer(event: InputEvent) -> bool:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return false
+	var frame := Engine.get_process_frames()
+	if frame == _pointer_frame:
+		return false
+	_pointer_frame = frame
+	return true
+
+func runes_on() -> bool:
+	return (Game.force_touch or touch_seen) and not runes_held_off
+
+func set_runes(on: bool) -> void:
+	runes_held_off = not on
+	Game.force_touch = on
+	Input.emulate_touch_from_mouse = on
+	if on:
+		return
+	touch_seen = false
+	if last == "touch":
+		last = "key"
+
 func _input(event: InputEvent) -> void:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		last = "touch"
-		touch_seen = true
+		if not runes_held_off:
+			touch_seen = true
 	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		if event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) < 0.3:
 			return

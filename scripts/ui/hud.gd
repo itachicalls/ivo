@@ -220,11 +220,11 @@ func _process(delta: float) -> void:
 		if dock_node:
 			dock_node.offset_right = -40.0 - Handset.right
 			dock_node.offset_bottom = -30.0 - Handset.bottom
-	var show := (InputDevice.touch_seen or Game.force_touch)
+	var show := InputDevice.runes_on()
 	runes.visible = show
 	# While someone is speaking any touch turns the page, so the runes step back.
 	runes.modulate.a = clampf(1.0 - cinema * 1.6, 0.0, 1.0)
-	Input.emulate_touch_from_mouse = Game.force_touch
+	Input.emulate_touch_from_mouse = Game.force_touch and not InputDevice.runes_held_off
 	var dock := get_node_or_null("RuneDock") as Control
 	var origin := dock.get_global_rect().position if dock else Vector2.ZERO
 	var blend := 1.0 - exp(-16.0 * delta)
@@ -282,7 +282,7 @@ func _menu_text(i: int) -> String:
 		3:
 			return "Music    %s" % ("on" if Game.music_enabled else "off")
 		4:
-			return "Touch runes    %s" % ("on" if Game.force_touch else "off")
+			return "Touch runes    %s" % ("on" if InputDevice.runes_on() else "off")
 		5:
 			return "The names"
 		_:
@@ -308,7 +308,7 @@ func _layout_menu() -> void:
 	_place(help_label, Vector2(box.position.x + 36.0, box.position.y + 36.0), box.size.x - 72.0, box.size.y - 96.0)
 
 func _refresh_menu() -> void:
-	var by_hand := Game.force_touch or InputDevice.last == "touch"
+	var by_hand := InputDevice.runes_on() or InputDevice.last == "touch"
 	help_label.visible = help_open
 	pause_title.visible = not help_open
 	for i in menu_rows.size():
@@ -370,7 +370,7 @@ func _activate(i: int) -> void:
 			SaveGame.write_save()
 			SaveGame.save_settings()
 		4:
-			Game.force_touch = not Game.force_touch
+			InputDevice.set_runes(not InputDevice.runes_on())
 			SaveGame.write_save()
 			SaveGame.save_settings()
 		5:
@@ -417,10 +417,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_activate(6)
 		return
 	if pause_layer.visible and event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		_pointer((event as InputEventMouseButton).position)
+		if InputDevice.accept_pointer(event):
+			_pointer((event as InputEventMouseButton).position)
 		return
 	if pause_layer.visible:
-		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and InputDevice.accept_pointer(event):
 			_pointer((event as InputEventScreenTouch).position)
 		return
 	if not runes.visible:

@@ -22,8 +22,9 @@ func _ready() -> void:
 	label = Label.new()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.size = Vector2(780, 64)
-	label.position = Vector2(-390, -32)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size = Vector2(780, 90)
+	label.position = Vector2(-390, -56)
 	label.add_theme_font_size_override("font_size", 34)
 	label.add_theme_color_override("font_color", Color("f6e2b0"))
 	label.add_theme_color_override("font_outline_color", Color(0.05, 0.015, 0.08, 0.92))
@@ -45,11 +46,12 @@ func _process(delta: float) -> void:
 	if line != "":
 		text = line
 		global_position = at
+		Handset.hold_on_screen(self, label, 780.0, 90.0)
 	label.text = text
 	label.modulate.a = shown
 	if backing and backing.texture:
-		var w := 860.0
-		var h := 150.0
+		var w := label.size.x * 1.12
+		var h := 160.0
 		backing.scale = Vector2(w / backing.texture.get_width(), h / backing.texture.get_height())
 		backing.modulate.a = shown * 0.92
 

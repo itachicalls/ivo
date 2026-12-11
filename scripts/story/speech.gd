@@ -14,6 +14,8 @@ var hint_left := 0.0
 var done := Callable()
 var regular: Font
 var italic: Font
+## Where the line was spoken. The glass may slide, so the words are seated from here each frame.
+var anchor := Vector2.ZERO
 
 func _ready() -> void:
 	z_index = 80
@@ -52,6 +54,7 @@ func _ready() -> void:
 func play(at: Vector2, text: PackedStringArray, on_done: Callable = Callable(), hint_seconds: float = 0.0) -> void:
 	if text.is_empty():
 		return
+	anchor = at
 	global_position = at
 	lines = text
 	index = 0
@@ -84,6 +87,9 @@ func _style(raw: String) -> String:
 func _process(delta: float) -> void:
 	if not active:
 		return
+	global_position = anchor
+	Handset.hold_on_screen(self, label, 920.0, 200.0)
+	_fit_clouds(label.size.x)
 	lock = maxf(0.0, lock - delta)
 	var full := _style(lines[index])
 	shown += delta * 42.0
@@ -111,6 +117,17 @@ func advance() -> void:
 			_close()
 		else:
 			AudioBed.play("page")
+
+func _fit_clouds(wide: float) -> void:
+	var i := 0
+	for child in get_children():
+		var cloud := child as Sprite2D
+		if cloud == null or cloud.texture == null:
+			continue
+		var w := wide * (1.22 - float(i) * 0.08)
+		var h := 240.0 - float(i) * 28.0
+		cloud.scale = Vector2(w / cloud.texture.get_width(), h / maxf(1.0, cloud.texture.get_height()))
+		i += 1
 
 func hush() -> void:
 	var was := active
