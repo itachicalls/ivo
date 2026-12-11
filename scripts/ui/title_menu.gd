@@ -215,6 +215,7 @@ func _layout() -> void:
 	var narrow := view.x < 1100.0 or view.y < 600.0
 	var hand := Handset.on
 	var portrait := view.y > view.x * 1.05
+	var title_lines := 1.0
 	# The top rail of the painting, brought down to a border that still reads as wood.
 	var scale := clampf(view.y * 0.062, 36.0, 54.0) / FRAME_RAIL.y
 	var pad := 22.0 if narrow else 30.0
@@ -231,26 +232,36 @@ func _layout() -> void:
 	var note_h := 28.0 if narrow else 32.0
 	var note_font := 18 if narrow else 22
 	if hand:
-		# Points, not canvas pixels: a 66px desktop title is a speck once the canvas stretches past the glass.
-		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var title_px := 28.0 if page != "root" else (40.0 if portrait else 32.0)
+		# The title sits on top of the list. A centered wrap was painting it through the rows.
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+		heading.clip_text = true
+		if page == "root":
+			title_lines = 2.0 if portrait else 1.0
+			heading.text = "Ivo and the Glass\nOrchard" if portrait else "Ivo and the Glass Orchard"
+		var title_px := 26.0 if page != "root" else (32.0 if portrait else 28.0)
 		head_font = int(Handset.dip(title_px))
-		var two_lines := page == "root" and (portrait or view.x < 1500.0)
-		head_h = float(head_font) * (2.5 if two_lines else 1.25)
-		sub_font = int(Handset.dip(17.0))
-		sub_h = float(sub_font) * 1.5
-		step = Handset.dip(54.0 if portrait else 48.0)
-		dim_size = int(Handset.dip(18.0))
-		hot_size = int(Handset.dip(23.0))
-		note_font = int(Handset.dip(16.0))
-		note_h = float(note_font) * 1.5
-		pad = Handset.dip(18.0)
-		scale *= clampf(Handset.glass_scale() * 0.55, 1.25, 2.8)
+		var longest := 17.0 if title_lines > 1.0 else (24.0 if page == "root" else 18.0)
+		var room := view.x * 0.8
+		if float(head_font) * longest * 0.46 > room:
+			head_font = maxi(int(Handset.dip(18.0)), int(room / (longest * 0.46)))
+		head_h = float(head_font) * title_lines * 1.35
+		sub_font = int(Handset.dip(15.0))
+		sub_h = float(sub_font) * 1.35
+		step = Handset.dip(46.0 if portrait else 40.0)
+		dim_size = int(Handset.dip(17.0))
+		hot_size = int(Handset.dip(20.0))
+		note_font = int(Handset.dip(15.0))
+		note_h = float(note_font) * 1.4
+		pad = Handset.dip(16.0)
+		scale *= clampf(Handset.glass_scale() * 0.42, 1.15, 2.2)
 	else:
 		heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		heading.clip_text = false
 	var notes_h := note_h * notes.size()
 	var gap_after_sub := 8.0 if sub.text != "" else 0.0
-	var gap_before_rows := 8.0 if notes_h > 0.0 else 14.0
+	var gap_before_rows := (Handset.dip(18.0) if page == "root" else Handset.dip(12.0)) if hand else (8.0 if notes_h > 0.0 else 14.0)
 	var content_h := head_h + gap_after_sub + (sub_h if sub.text != "" else 0.0) + gap_before_rows + notes_h + step * rows.size()
 	var inner_cap := view.x * (0.94 if portrait else 0.92) if hand else 960.0
 	var inner_w := minf(view.x * (0.94 if hand else 0.72), inner_cap)
@@ -271,7 +282,9 @@ func _layout() -> void:
 		note_h *= fit
 		notes_h = note_h * notes.size()
 		inner_w *= fit
-		head_font = maxi(28, int(head_font * fit))
+		head_font = maxi(22, int(head_font * fit))
+		if hand:
+			head_h = float(head_font) * title_lines * 1.35
 		sub_font = maxi(16, int(sub_font * fit))
 		note_font = maxi(15, int(note_font * fit))
 		dim_size = maxi(16, int(dim_size * fit))
@@ -284,7 +297,8 @@ func _layout() -> void:
 		rail_b = FRAME_RAIL.w * scale
 		outer_w = inner_w + rail_l + rail_r
 		outer_h = inner_h + rail_t + rail_b
-	var origin := box.position + Vector2((view.x - outer_w) * 0.5, maxf(10.0, (view.y - outer_h) * 0.42))
+	var lean := 0.08 if hand and portrait else 0.42
+	var origin := box.position + Vector2((view.x - outer_w) * 0.5, maxf(10.0, (view.y - outer_h) * lean))
 	if glass:
 		glass.position = origin + Vector2(rail_l, rail_t) - Vector2(3, 3)
 		glass.size = Vector2(inner_w, inner_h) + Vector2(6, 6)
@@ -334,7 +348,7 @@ func _dress_title() -> void:
 		heading.add_theme_color_override("font_outline_color", Color(0.62, 0.34, 0.16, 0.55))
 		heading.add_theme_constant_override("outline_size", 1)
 		heading.add_theme_color_override("font_shadow_color", Color(0.46, 0.12, 0.30, 0.7))
-		heading.add_theme_constant_override("shadow_outline_size", 18)
+		heading.add_theme_constant_override("shadow_outline_size", 4 if Handset.on else 18)
 		heading.add_theme_constant_override("shadow_offset_x", 0)
 		heading.add_theme_constant_override("shadow_offset_y", 5)
 	else:

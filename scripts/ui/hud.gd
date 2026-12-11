@@ -23,6 +23,7 @@ const GLYPH := 150.0
 const RING_SIZE := 250.0
 const REACH := 108.0
 const STICK_THROW := 105.0
+var stick_throw := STICK_THROW
 
 var bars: Array[ColorRect] = []
 var tally: Array[TextureRect] = []
@@ -243,13 +244,15 @@ func _process(delta: float) -> void:
 		var base: float = sprite.get_meta("scale")
 		var down: bool = held[action]
 		if Handset.on:
-			var spot: Vector2 = sprite.get_meta("spot")
-			sprite.position = box_end + Handset.dip_v(spot)
-			var want_tall := Handset.dip(84.0 if action == "jump" or action == "burst" else 72.0)
+			sprite.position = _hand_rune(action, box)
+			var glyph := 58.0 if action == "jump" else 44.0
+			if not Handset.portrait():
+				glyph = 50.0 if action == "jump" else 38.0
+			var want_tall := Handset.dip(glyph)
 			base = float(sprite.get_meta("scale")) * (want_tall / float(sprite.get_meta("tall")))
 		else:
 			sprite.position = origin + offset
-		var want_a := 1.0 if down else 0.8
+		var want_a := 1.0 if down else (0.42 if Handset.on else 0.8)
 		if action == "burst" and not Game.moth_burst:
 			want_a = 0.22
 		sprite.modulate.a = lerpf(sprite.modulate.a, want_a, blend)
@@ -258,14 +261,18 @@ func _process(delta: float) -> void:
 	if stick_index == -1:
 		# At rest the ring waits, faint, where the left thumb falls.
 		var view := get_viewport().get_visible_rect().size
-		var rest := Vector2(box.position.x + Handset.dip(108.0), box.end.y - Handset.dip(128.0)) if Handset.on else Vector2(290.0, view.y - 270.0)
+		var rest := _stick_rest(box) if Handset.on else Vector2(290.0, view.y - 270.0)
 		if Handset.on:
-			var fit := Handset.dip(132.0) / RING_SIZE
+			var ring_px := 100.0 if Handset.portrait() else 86.0
+			var fit := Handset.dip(ring_px) / RING_SIZE
 			if not ring.has_meta("fit"):
 				ring.set_meta("fit", ring.scale.x)
 			ring.scale = Vector2.ONE * float(ring.get_meta("fit")) * fit
+			stick_throw = Handset.dip(34.0 if Handset.portrait() else 28.0)
+		else:
+			stick_throw = STICK_THROW
 		ring.position = ring.position.lerp(rest, 1.0 - exp(-7.0 * delta))
-		ring.modulate.a = lerpf(ring.modulate.a, 0.2, 1.0 - exp(-6.0 * delta))
+		ring.modulate.a = lerpf(ring.modulate.a, 0.16 if Handset.on else 0.2, 1.0 - exp(-6.0 * delta))
 		knob.modulate.a = lerpf(knob.modulate.a, 0.0, 1.0 - exp(-10.0 * delta))
 	else:
 		knob.modulate.a = lerpf(knob.modulate.a, 0.95, 1.0 - exp(-14.0 * delta))
@@ -464,8 +471,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_touch(event)
 	elif event is InputEventScreenDrag and event.index == stick_index:
 		var drag: Vector2 = (event as InputEventScreenDrag).position - stick_origin
-		InputDevice.set_move(clampf(drag.x / (STICK_THROW * 0.8), -1.0, 1.0))
-		knob.position = stick_origin + drag.limit_length(STICK_THROW)
+		InputDevice.set_move(clampf(drag.x / (stick_throw * 0.8), -1.0, 1.0))
+		knob.position = stick_origin + drag.limit_length(stick_throw)
 
 func _touch(event: InputEventScreenTouch) -> void:
 	if event.pressed and Game.talking and Game.speech != null:
@@ -486,16 +493,25 @@ func _touch(event: InputEventScreenTouch) -> void:
 		if Rect2(mask.position - Vector2(30, 24), mask.size + Vector2(60, 48)).has_point(event.position):
 			_set_paused(true)
 			return
-		var view := get_viewport().get_visible_rect().size
-		var stick_span := 0.42 if Handset.portrait() else 0.48
-		if event.position.x < view.x * stick_span and stick_index < 0:
-			stick_index = event.index
-			stick_origin = event.position
-			ring.position = stick_origin
-			knob.position = stick_origin
-			ring.modulate.a = 0.85
+		if Handset.on:
+			# The stick lives in the thumb corner. A touch on the orchard itself is left alone.
+			var rest := _stick_rest(Handset.content())
+			if stick_index < 0 and event.position.distance_to(rest) <= _stick_pad():
+				stick_index = event.index
+				stick_origin = rest
+				ring.position = rest
+				knob.position = rest
+				ring.modulate.a = 0.5
 		else:
-			_press_at(event.position, event.index)
+			var view := get_viewport().get_visible_rect().size
+			if event.position.x < view.x * 0.48 and stick_index < 0:
+				stick_index = event.index
+				stick_origin = event.position
+				ring.position = stick_origin
+				knob.position = stick_origin
+				ring.modulate.a = 0.85
+			else:
+				_press_at(event.position, event.index)
 	else:
 		if event.index == stick_index:
 			stick_index = -1
@@ -504,7 +520,40 @@ func _touch(event: InputEventScreenTouch) -> void:
 
 # Each finger owns the rune it landed on, so lifting one never drops another.
 func _reach() -> float:
-	return Handset.dip(72.0) if Handset.on else REACH
+	return Handset.dip(30.0) if Handset.on else REACH
+
+## Points inward from the right and bottom edges, inside the thumb's corner.
+func _hand_spot(action: String) -> Vector2:
+	var portrait := Handset.portrait()
+	match action:
+		"jump":
+			return Vector2(-58, -50) if portrait else Vector2(-48, -40)
+		"strike":
+			return Vector2(-122, -46) if portrait else Vector2(-100, -36)
+		"lantern":
+			return Vector2(-64, -108) if portrait else Vector2(-52, -88)
+		"burst":
+			return Vector2(-118, -104) if portrait else Vector2(-98, -84)
+		"guard":
+			return Vector2(-172, -74) if portrait else Vector2(-146, -62)
+		_:
+			return Vector2(-172, -34) if portrait else Vector2(-146, -28)
+
+func _hand_rune(action: String, box: Rect2) -> Vector2:
+	var pos := box.end + Handset.dip_v(_hand_spot(action))
+	var ceiling := box.position.y + box.size.y * (0.68 if Handset.portrait() else 0.60)
+	var gutter := box.position.x + box.size.x * (0.56 if Handset.portrait() else 0.62)
+	pos.y = maxf(pos.y, ceiling)
+	pos.x = maxf(pos.x, gutter)
+	return pos
+
+func _stick_rest(box: Rect2) -> Vector2:
+	if Handset.portrait():
+		return Vector2(box.position.x + Handset.dip(66.0), box.end.y - Handset.dip(66.0))
+	return Vector2(box.position.x + Handset.dip(58.0), box.end.y - Handset.dip(50.0))
+
+func _stick_pad() -> float:
+	return Handset.dip(72.0 if Handset.portrait() else 60.0)
 
 func _rune_at(at: Vector2) -> String:
 	var best := ""
