@@ -33,16 +33,8 @@ func compose() -> void:
 	fireflies(Color(1.3, 0.9, 0.6, 0.45), 0.35)
 
 func _figure(x: float) -> void:
-	var one := Sprite2D.new()
-	if ResourceLoader.exists(Art.MANNEQUIN):
-		one.texture = load(Art.MANNEQUIN)
-		var s := 240.0 / one.texture.get_height()
-		one.scale = Vector2(s, s)
-		one.centered = false
-		one.offset = Vector2(-one.texture.get_width() * 0.5, -one.texture.get_height())
+	var one := SaltChorus.new()
 	one.position = Vector2(x, ground_y)
-	one.material = Art.unshaded()
-	one.modulate = Color(0.9, 0.82, 0.8)
 	add_child(one)
 
 func _onward() -> void:

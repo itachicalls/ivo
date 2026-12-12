@@ -456,7 +456,7 @@ func _strike_hits() -> void:
 		var at := _hit_point(n)
 		var to := at - chest
 		var ahead := to.x * facing
-		var front := ahead > -34.0 and ahead < reach + 60.0 and absf(to.y) < 112.0
+		var front := ahead > -34.0 and ahead < reach + 60.0 and to.y > -210.0 and to.y < 112.0
 		var under := airborne and absf(to.x) < 96.0 and to.y > 0.0 and to.y < 200.0
 		if not front and not under:
 			continue
@@ -488,7 +488,7 @@ func _beam_hits(delta: float) -> void:
 		var to := _hit_point(n) - origin
 		var close := to.length() < 110.0
 		var ahead := to.x * facing
-		var aimed := ahead > -20.0 and ahead < 430.0 and absf(to.y) < 175.0
+		var aimed := ahead > -20.0 and ahead < 430.0 and to.y > -240.0 and to.y < 175.0
 		if close or aimed:
 			n.receive_beam(delta)
 
@@ -672,10 +672,10 @@ func _visuals(delta: float) -> void:
 		# The boot is a child of the cloak, so this offset is in the cloak's own pixels.
 		# Dividing by the cloak's scale keeps a real stride, and the sole never steps down out of the hem.
 		var step := sin(stride)
-		var lift_w := pow(maxf(sin(stride), 0.0), 1.35) * 10.0
-		var local := Vector2(step * 26.0, -lift_w) / maxf(sc, 0.05)
+		var lift_w := pow(maxf(sin(stride), 0.0), 1.35) * 4.0
+		var local := Vector2(step * 12.0, -lift_w) / maxf(sc, 0.05)
 		boots.position = boots_home + local
-		boots.rotation = step * 0.14
+		boots.rotation = step * 0.05
 	elif not on_floor:
 		boots.position = boots_home + Vector2(-2.0, -4.0)
 		boots.rotation = lerpf(boots.rotation, 0.06, 0.2)

@@ -18,15 +18,30 @@ func compose() -> void:
 	sky(Art.SKY)
 	backdrop(Art.INK_MARGIN, 0.45, 0.62, -10, 1280.0)
 	haze(0.7, g - 30.0, 0.28, 4.0, -6, 360.0, Color(0.45, 0.35, 0.7))
-	ground(-200, 1500, "stone")
-	ground(3000, 4120, "stone")
-	ground(4400, 4800, "stone")
+	ground(-200, 1500, "ink")
+	ground(3000, 4120, "ink")
+	ground(4400, 4800, "ink")
+	pit_mist(1500, 3000)
 	_stroke(1860, g - 8.0)
 	_stroke(2280, g - 150.0)
 	_stroke(2680, g - 20.0)
+	_books(220)
+	_books(980, true)
+	_books(3180)
+	_books(4240, true)
+	for x in [160.0, 540.0, 920.0, 1320.0, 3240.0, 3560.0, 4080.0, 4520.0]:
+		_candle(x)
+	_blot(620, 130.0)
+	_blot(1100, 110.0)
+	_blot(1280, 70.0)
+	_blot(3280, 120.0)
+	_blot(3460, 140.0)
+	_moth(1980, g - 240.0)
+	_moth(2520, g - 200.0)
+	_moth(2860, g - 260.0)
 	var hound := MarginHound.new()
-	hound.position = Vector2(3600, g)
-	hound.span = 160.0
+	hound.position = Vector2(3840, g)
+	hound.span = 140.0
 	add_child(hound)
 	var page := Interactable.new()
 	page.position = Vector2(4000, g)
@@ -40,6 +55,46 @@ func compose() -> void:
 	exit_to(Rect2(-40, g - 400, 120, 500), "conservatory", "from_ink")
 	_onward()
 	fireflies(Color(1.1, 0.7, 0.4, 0.7), 0.5)
+
+func _blot(x: float, roam: float) -> void:
+	var blot := InkBlot.new()
+	blot.position = Vector2(x, ground_y)
+	blot.span = roam
+	add_child(blot)
+
+func _moth(x: float, y: float) -> void:
+	var moth := InkMoth.new()
+	moth.position = Vector2(x, y)
+	add_child(moth)
+
+func _candle(x: float) -> void:
+	if not ResourceLoader.exists(Art.CANDLE):
+		return
+	var one := Sprite2D.new()
+	one.texture = load(Art.CANDLE)
+	var sc := 86.0 / one.texture.get_height()
+	one.scale = Vector2(sc, sc)
+	one.centered = false
+	one.offset = Vector2(-one.texture.get_width() * 0.5, -one.texture.get_height())
+	one.position = Vector2(x, ground_y + 6.0)
+	one.z_index = 5
+	one.material = Art.unshaded()
+	add_child(one)
+	lamp(Vector2(x, ground_y - 78.0), Color("e8a060"), 0.32, 200.0)
+
+func _books(x: float, flip: bool = false) -> void:
+	if not ResourceLoader.exists(Art.BOOK_STACK):
+		return
+	var pile := Sprite2D.new()
+	pile.texture = load(Art.BOOK_STACK)
+	var sc := 210.0 / pile.texture.get_height()
+	pile.scale = Vector2(-sc if flip else sc, sc)
+	pile.centered = false
+	pile.offset = Vector2(-pile.texture.get_width() * 0.5, -pile.texture.get_height())
+	pile.position = Vector2(x, ground_y + 8.0)
+	pile.z_index = 3
+	pile.material = Art.unshaded()
+	add_child(pile)
 
 func _stroke(x: float, y: float) -> void:
 	var line := InkStroke.new()
@@ -74,5 +129,9 @@ func _onward() -> void:
 	add_child(area)
 
 func _process(_delta: float) -> void:
+	if player_near(480, 760):
+		whisper("hint_blot", Vector2(620, ground_y - 240.0), "A wet animal. Hold %s and it may walk with you." % InputDevice.lantern_word())
 	if player_near(1500, 1900):
 		whisper("hint_sentence", Vector2(1700, ground_y - 280.0), "Hold %s and the line remembers it is a floor. With the verb, %s writes one of your own." % [InputDevice.lantern_word(), InputDevice.burst_word()])
+	if player_near(2300, 2700):
+		whisper("hint_moth", Vector2(2500, ground_y - 320.0), "A moth of the page. Hold %s and the candles go quiet." % InputDevice.lantern_word())

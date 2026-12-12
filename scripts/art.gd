@@ -112,12 +112,18 @@ const SALT_STAGE := "res://assets/paintings/backgrounds/salt_stage.png"
 const NURSERY_ROOM := "res://assets/paintings/backgrounds/nursery_room.png"
 const CANOPY_EYE := "res://assets/paintings/backgrounds/canopy_eye.png"
 const HOUND := "res://assets/paintings/characters/margin_hound.png"
+const INK_BLOT := "res://assets/paintings/characters/ink_blot.png"
+const INK_MOTH := "res://assets/paintings/characters/ink_moth.png"
 const AUDITOR := "res://assets/paintings/characters/auditor.png"
 const REHEARSAL := "res://assets/paintings/characters/rehearsal.png"
 const BORROWER := "res://assets/paintings/characters/borrower.png"
 const DRAFT := "res://assets/paintings/characters/draft_daughter.png"
 const MANNEQUIN := "res://assets/paintings/characters/salt_mannequin.png"
 const INK_STROKE := "res://assets/paintings/props/ink_stroke.png"
+const GROUND_INK := "res://assets/paintings/props/ground_ink.png"
+const EDGE_INK := "res://assets/paintings/props/ground_ink_edge.png"
+const CANDLE := "res://assets/paintings/props/candle_ink.png"
+const BOOK_STACK := "res://assets/paintings/props/book_stack.png"
 
 const FX_SLASH := "res://assets/paintings/fx/slash.png"
 const FX_BURST := "res://assets/paintings/fx/burst.png"
@@ -151,7 +157,8 @@ static func required() -> Array[String]:
 		PANEL_FIELD, PANEL_KEEPERS, PANEL_LANTERN, PANEL_CRACK,
 		FX_SLASH, FX_BURST, FX_WARD, FX_RING,
 		INK_MARGIN, RIBS_CITY, SALT_STAGE, NURSERY_ROOM, CANOPY_EYE,
-		HOUND, AUDITOR, REHEARSAL, BORROWER, DRAFT, MANNEQUIN, INK_STROKE,
+		HOUND, INK_BLOT, INK_MOTH, AUDITOR, REHEARSAL, BORROWER, DRAFT, MANNEQUIN, INK_STROKE,
+		GROUND_INK, EDGE_INK, CANDLE, BOOK_STACK,
 	]
 
 # Where the paint actually is inside a painting that has empty air around it.

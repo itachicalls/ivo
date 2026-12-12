@@ -327,6 +327,10 @@ The page, asked:
 
 Whisper, once, under the first line: "Hold {lantern} and the line remembers it is a floor. With the verb, {burst} writes one of your own."
 
+Whisper, once, by the first wet animal: "A wet animal. Hold {lantern} and it may walk with you."
+
+Whisper, once, under the moths: "A moth of the page. Hold {lantern} and the candles go quiet."
+
 The verb is Sentence. On the ground, the moth-burst writes a stroke and carries him across it. The right-hand door stays shut until the page has been read.
 
 ### 4. The City Under the Ribs

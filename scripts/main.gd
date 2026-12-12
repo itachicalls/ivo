@@ -1147,6 +1147,85 @@ func _true_verse() -> String:
 	Game.staged = false
 	return ""
 
+# The ink banks end where they look like they end, the wet things quiet and break,
+# the page says what it has always said, and the far door stays shut until then.
+func _ink_holds() -> String:
+	var blots: Array[InkBlot] = []
+	var moths: Array[InkMoth] = []
+	var hound: MarginHound = null
+	var page: Interactable = null
+	for n in current.get_children():
+		if n is InkBlot:
+			blots.append(n)
+		elif n is InkMoth:
+			moths.append(n)
+		elif n is MarginHound and hound == null:
+			hound = n
+		elif n is Interactable and (n as Interactable).voice == "letter":
+			page = n
+	if blots.size() < 3:
+		return "the ink page is missing its animals, found %d" % blots.size()
+	if moths.size() < 2:
+		return "the ink page is missing its moths, found %d" % moths.size()
+	if hound == null:
+		return "the ink page has no hound"
+	if page == null or not page.source.is_valid():
+		return "the ink page has no letter"
+	var lines: PackedStringArray = page.source.call()
+	if lines.size() != 2 or lines[0] != "The stroke is yours. It was always yours." or lines[1] != "A sentence will hold, if you write it with the moths.":
+		return "the ink page did not say its lines"
+	player.global_position = Vector2(1200, current.ground_y - 4.0)
+	player.velocity = Vector2.ZERO
+	for _i in 10:
+		await get_tree().physics_frame
+	if not player.is_on_floor():
+		return "the near ink bank did not hold, at %s" % player.global_position
+	player.global_position = Vector2(1620, current.ground_y - 8.0)
+	player.velocity = Vector2.ZERO
+	var y0 := player.global_position.y
+	var dropped := false
+	for _i in 24:
+		await get_tree().physics_frame
+		if Game.revising:
+			return "the drop off the ink bank revised him"
+		if player.global_position.y > y0 + 48.0 and not player.is_on_floor():
+			dropped = true
+			break
+	if not dropped:
+		return "the ink bank held him in the air at %s" % player.global_position
+	player.velocity = Vector2.ZERO
+	Game.set_flag("sentence", false)
+	player.global_position = Vector2(4600, current.ground_y - 4.0)
+	player.velocity = Vector2.ZERO
+	Input.action_press("move_left")
+	for _i in 16:
+		await get_tree().physics_frame
+		if current == null or current.room_id != "ink":
+			Input.action_release("move_left")
+			return "the ink door opened before the page was read"
+	Input.action_release("move_left")
+	player.velocity = Vector2.ZERO
+	var blot := blots[0]
+	var calmed_before := Game.calmed
+	blot.receive_beam(1.0)
+	if Game.calmed < calmed_before + 1 or not blot.calmed:
+		return "a wet animal did not quiet"
+	var shattered_before := Game.shattered
+	var moth := moths[0]
+	moth.receive_beam(1.0)
+	if not moth.calmed:
+		return "a moth of the page did not quiet"
+	hound.receive_beam(2.0)
+	if not hound.calmed:
+		return "the hound did not quiet"
+	var other := blots[1]
+	other.receive_hit(other.global_position, 1)
+	other.receive_hit(other.global_position, 1)
+	await get_tree().physics_frame
+	if is_instance_valid(other) or Game.shattered < shattered_before + 1:
+		return "a wet animal would not break"
+	return ""
+
 # One room stood, one verb proved, and the three endings closed.
 func _rest_of_the_book() -> String:
 	player.iframe = 99999.0
@@ -1156,6 +1235,9 @@ func _rest_of_the_book() -> String:
 			return held
 	_go("ink", "default")
 	player.iframe = 99999.0
+	var ink_error := await _ink_holds()
+	if ink_error != "":
+		return ink_error
 	Game.set_flag("sentence")
 	player.facing = 1.0
 	player.global_position = Vector2(1600, current.ground_y - 40.0)

@@ -52,6 +52,8 @@ func _kind(kind: String) -> Dictionary:
 			return {"tile": Art.GROUND_CLIFF, "edge": Art.EDGE_CLIFF, "walk": 254.0, "lip": 0.4609, "tufts": false}
 		"stone":
 			return {"tile": Art.GROUND_STONE, "edge": "", "walk": 184.0, "lip": 0.0, "tufts": false}
+		"ink":
+			return {"tile": Art.GROUND_INK, "edge": Art.EDGE_INK, "walk": 280.0, "lip": 0.485, "tufts": false}
 		"aviary":
 			return {"tile": Art.GROUND_AVIARY, "edge": Art.EDGE_AVIARY, "walk": 278.0, "lip": 0.4656, "tufts": false}
 	return {"tile": Art.GROUND_ORCHARD, "edge": Art.EDGE_ORCHARD, "walk": 258.0, "lip": 0.557, "tufts": true}
