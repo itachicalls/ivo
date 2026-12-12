@@ -31,6 +31,7 @@ func _ready() -> void:
 	add_to_group("beamed")
 	add_to_group("calmable")
 	add_to_group("foe")
+	add_to_group("wild")
 	home = position
 	t = position.x * 0.011
 	z_index = 9
@@ -70,15 +71,14 @@ func receive_beam(delta: float) -> void:
 	calm_charge = minf(1.0, calm_charge + delta / 1.3)
 	if calm_charge >= 1.0:
 		soothe()
-		Game.calmed += 1
+		Kindled.kindle(self)
+		Game.tend()
 		AudioBed.play_at("calm", global_position, -2.0, 0.9)
 		Fx.ring(get_parent(), global_position, 260.0, Color(1.5, 1.3, 0.8, 0.9), 0.6)
 		Fx.moths(get_parent(), global_position, 4)
 		SaveGame.write_save()
 
 func receive_hit(from: Vector2, power: int = 1) -> void:
-	if calmed:
-		return
 	if power <= 0:
 		# It fell on the cloak. It is on the ground now, and dazed.
 		state = "landed"
@@ -89,7 +89,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 	hp -= power
 	flash = 1.0
 	if hp <= 0:
-		Game.shattered += 1
+		Game.fell()
 		AudioBed.play_at("gull_die", global_position)
 		AudioBed.play_at("shatter", global_position, -6.0)
 		Fx.shards(get_parent(), global_position, 12, Color(0.9, 1.4, 1.4))
@@ -202,9 +202,12 @@ func _physics_process(delta: float) -> void:
 				state = "rise"
 				cool = 1.4
 		"calm":
-			# It keeps its circle and does not fall on anyone again.
-			var ring := home + Vector2(cos(t * 0.6) * 200.0, -60.0 + sin(t * 1.2) * 30.0)
-			vel = vel.lerp((ring - position) * 1.6, 1.0 - exp(-2.0 * delta))
+			# It keeps its circle, and leaves it when another fear is still hunting.
+			if not Kindled.lapse(self, delta, "circle"):
+				state = "circle"
+			elif not Kindled.fly(self, delta):
+				var ring := home + Vector2(cos(t * 0.6) * 200.0, -60.0 + sin(t * 1.2) * 30.0)
+				vel = vel.lerp((ring - position) * 1.6, 1.0 - exp(-2.0 * delta))
 			tilt = clampf(vel.x * 0.001, -0.25, 0.25)
 			flap = sin(t * 5.0)
 			ember = Vector3(0.28, 0.2, 0.04)

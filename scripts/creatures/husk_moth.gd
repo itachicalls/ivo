@@ -28,6 +28,7 @@ func _ready() -> void:
 	add_to_group("beamed")
 	add_to_group("calmable")
 	add_to_group("foe")
+	add_to_group("wild")
 	home = position
 	t = position.x * 0.013
 	z_index = 9
@@ -75,14 +76,13 @@ func receive_beam(delta: float) -> void:
 	calm_charge = minf(1.0, calm_charge + delta / 0.9)
 	if calm_charge >= 1.0:
 		soothe()
-		Game.calmed += 1
+		Kindled.kindle(self)
+		Game.tend()
 		AudioBed.play_at("calm", global_position, -3.0, 1.2)
 		Fx.ring(get_parent(), global_position, 180.0, Color(1.5, 1.3, 0.8, 0.9), 0.5)
 		SaveGame.write_save()
 
 func receive_hit(from: Vector2, power: int = 1) -> void:
-	if calmed:
-		return
 	if power <= 0:
 		state = "recoil"
 		timer = 0.9
@@ -91,7 +91,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 	hp -= power
 	flash = 1.0
 	if hp <= 0:
-		Game.shattered += 1
+		Game.fell()
 		AudioBed.play_at("flutter", global_position, 6.0)
 		AudioBed.play_at("shatter", global_position, -8.0, 1.5)
 		Fx.shards(get_parent(), global_position, 7, Color(1.2, 0.9, 1.6), 260.0)
@@ -181,10 +181,13 @@ func _process(delta: float) -> void:
 			if timer <= 0.0:
 				state = "seek"
 		"calm":
-			# Gold now, it goes back up to where it slept and keeps a small light there.
+			# Gold now. It keeps a small light, and leaves it to meet a fear that is still hunting.
 			flap = sin(t * 9.0) * 0.7
-			var back := home + Vector2(sin(t * 0.8) * 40.0, 50.0 + sin(t * 1.3) * 16.0) - position
-			vel = vel.lerp(back * 1.6, 1.0 - exp(-2.0 * delta))
+			if not Kindled.lapse(self, delta, "seek"):
+				state = "seek"
+			elif not Kindled.fly(self, delta):
+				var back := home + Vector2(sin(t * 0.8) * 40.0, 50.0 + sin(t * 1.3) * 16.0) - position
+				vel = vel.lerp(back * 1.6, 1.0 - exp(-2.0 * delta))
 			rotation = lerp_angle(rotation, vel.x * 0.001, 1.0 - exp(-4.0 * delta))
 			ember = Vector3(0.3, 0.2, 0.02)
 	if state != "sleep" and state != "wake":

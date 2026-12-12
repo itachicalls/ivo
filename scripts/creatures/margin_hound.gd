@@ -23,6 +23,7 @@ func _ready() -> void:
 	add_to_group("hittable")
 	add_to_group("beamed")
 	add_to_group("calmable")
+	add_to_group("wild")
 	collision_layer = 4
 	collision_mask = 1
 	floor_snap_length = 8
@@ -68,18 +69,19 @@ func receive_beam(delta: float) -> void:
 	if calm_charge >= 1.0:
 		calmed = true
 		state = "calm"
-		Game.calmed += 1
+		Kindled.kindle(self)
+		Game.tend()
 		AudioBed.play_at("calm", global_position)
 		Fx.ring(get_parent(), hit_center(), 220.0, Color(1.2, 0.7, 0.4, 0.8), 0.5)
 
 func receive_hit(from: Vector2, power: int = 1) -> void:
-	if calmed or power <= 0:
+	if power <= 0:
 		return
 	hp -= power
 	flash = 0.8
 	velocity.x = signf(global_position.x - from.x) * 200.0
 	if hp <= 0:
-		Game.shattered += 1
+		Game.fell()
 		AudioBed.play_at("shatter", global_position)
 		Fx.shards(get_parent(), hit_center(), 10, Color(0.6, 0.4, 0.9))
 		queue_free()
@@ -97,8 +99,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	var keeper := get_tree().get_first_node_in_group("player") as Node2D
+	if calmed and not Kindled.lapse(self, delta, "pad"):
+		pass
 	if calmed:
-		velocity.x = move_toward(velocity.x, 0.0, 400.0 * delta)
+		Kindled.drive(self, delta, 200.0)
 	elif keeper and held <= 0.0 and absf(keeper.global_position.x - global_position.x) < 520.0 and absf(keeper.global_position.y - global_position.y) < 180.0:
 		dir = signf(keeper.global_position.x - global_position.x)
 		if dir == 0.0:

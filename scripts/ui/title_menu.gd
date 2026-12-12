@@ -188,7 +188,7 @@ func _help_lines() -> PackedStringArray:
 	return PackedStringArray([
 		"Move with A and D, or the stick.",
 		"Leap with %s. Hold it and the jump carries farther." % InputDevice.jump_word(),
-		"Hold %s to pour the lantern. Light quiets the small fears." % InputDevice.lantern_word(),
+		"Hold %s to pour the lantern. Light quiets the small fears, and a quiet fear will turn on the others." % InputDevice.lantern_word(),
 		"Strike with %s. Three blows. In the air, strike downward to bounce." % InputDevice.strike_word(),
 		"Hold %s. The cloak catches a blow from the front." % InputDevice.guard_word(),
 		"%s throws a shard of light. It bends toward a creature in front of you." % InputDevice.throw_word(),

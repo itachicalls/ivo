@@ -26,6 +26,7 @@ var guarding := false
 var guard_pool := 1.0
 var guard_lock := 0.0
 var throw_cool := 0.0
+var moth_glide := 0.0
 ## A push from outside (the Chorister's wings), in pixels a second. The cloak, held, sheds most of it.
 var wind := 0.0
 var hurt_t := 0.0
@@ -290,8 +291,13 @@ func _physics_process(delta: float) -> void:
 	if let_go and velocity.y < 0.0:
 		velocity.y *= Feel.CUT
 	var grav := Feel.GRAVITY
-	if absf(velocity.y) < Feel.APEX and velocity.y < 0.0 and Input.is_action_pressed("jump"):
-		grav *= Feel.APEX_MULT
+	var hang := Feel.APEX * (1.0 + float(Game.rank_moth) * 0.28)
+	var hang_grav := lerpf(Feel.APEX_MULT, 0.28, float(Game.rank_moth) / 3.0)
+	if absf(velocity.y) < hang and velocity.y < 0.0 and Input.is_action_pressed("jump"):
+		grav *= hang_grav
+	if moth_glide > 0.0:
+		moth_glide = maxf(0.0, moth_glide - delta)
+		grav *= lerpf(0.62, 0.34, float(Game.rank_moth) / 3.0)
 	elif velocity.y > 0.0:
 		grav *= Feel.FALL_MULT
 	if is_on_wall() and not is_on_floor() and velocity.y > 0.0:
@@ -354,7 +360,8 @@ func _sentence() -> void:
 	Fx.ring(room, stroke.global_position, 180.0, Color(0.9, 0.55, 0.3, 0.8), 0.35)
 
 func _burst() -> void:
-	velocity.y = Feel.BURST
+	velocity.y = Feel.BURST * (1.0 + 0.05 * float(Game.rank_moth))
+	moth_glide = 0.16 * float(Game.rank_moth)
 	burst_used = true
 	jump_buffer = 0.0
 	AudioBed.play("burst")
@@ -391,13 +398,13 @@ func _combat(delta: float) -> void:
 		strike_buffer = 0.2
 	guarding = want_guard
 	if guarding:
-		guard_pool = maxf(0.0, guard_pool - delta * 0.28)
+		guard_pool = maxf(0.0, guard_pool - delta * Game.ward_drain())
 		if guard_pool <= 0.08:
 			guarding = false
 			guard_lock = 0.7
 	else:
 		guard_pool = minf(1.0, guard_pool + delta * 0.42)
-	if Input.is_action_just_pressed("throw") and throw_cool <= 0.0 and strike_t <= 0.0 and not guarding and Game.soot > 0.1:
+	if Input.is_action_just_pressed("throw") and throw_cool <= 0.0 and strike_t <= 0.0 and not guarding and Game.soot > 0.1 and Game.shards > 0:
 		_throw()
 	if strike_buffer > 0.0 and strike_t <= 0.0 and strike_cool <= 0.0:
 		_begin_strike()
@@ -524,6 +531,8 @@ func talk_target() -> Node:
 	return best
 
 func _throw() -> void:
+	if not Game.take_shard():
+		return
 	throw_cool = 0.42
 	Game.soot = maxf(0.0, Game.soot - 0.1)
 	Game.note_soot()
@@ -559,7 +568,7 @@ func _blocked(from: Vector2) -> bool:
 	var side := from.x - global_position.x
 	if absf(side) >= 10.0 and side * facing < 0.0:
 		return false
-	guard_pool = maxf(0.0, guard_pool - 0.3)
+	guard_pool = maxf(0.0, guard_pool - Game.ward_chip())
 	iframe = 0.32
 	velocity.x = -facing * 70.0
 	AudioBed.play("guard_block")
@@ -660,8 +669,13 @@ func _visuals(delta: float) -> void:
 	var blink := iframe > 0.0 and int(iframe * 16.0) % 2 == 0
 	cloak_mat.set_shader_parameter("flash", 1.0 if blink else 0.0)
 	if moving:
-		boots.position = boots_home + Vector2(sin(stride) * 7.0, -absf(cos(stride)) * 3.0)
-		boots.rotation = sin(stride) * 0.04
+		# The boot is a child of the cloak, so this offset is in the cloak's own pixels.
+		# Dividing by the cloak's scale keeps a real stride, and the sole never steps down out of the hem.
+		var step := sin(stride)
+		var lift_w := pow(maxf(sin(stride), 0.0), 1.35) * 10.0
+		var local := Vector2(step * 26.0, -lift_w) / maxf(sc, 0.05)
+		boots.position = boots_home + local
+		boots.rotation = step * 0.14
 	elif not on_floor:
 		boots.position = boots_home + Vector2(-2.0, -4.0)
 		boots.rotation = lerpf(boots.rotation, 0.06, 0.2)
@@ -695,6 +709,19 @@ func _visuals(delta: float) -> void:
 	halo.global_position = light.global_position.lerp(global_position + Vector2(0, -96), 0.55)
 	var breath := 0.9 + sin(idle_t * 2.6) * 0.06 + sin(idle_t * 11.0) * 0.025
 	halo.modulate = Color(1.0, 0.7, 0.42, (0.2 + oil * 0.26) * breath * (1.3 if beaming else 1.0))
+	var temper := Game.temper()
+	if temper < -0.04:
+		var ink := clampf(-temper, 0.0, 1.0) * 0.7
+		lantern.modulate = lantern.modulate.lerp(Color(0.62, 0.22, 0.36), ink)
+		halo.modulate = Color(0.62, 0.18, 0.34, halo.modulate.a)
+		light.color = Color(1.0, 0.72, 0.45).lerp(Color(0.72, 0.28, 0.48), ink)
+	elif temper > 0.04:
+		var dawn := clampf(temper, 0.0, 1.0) * 0.55
+		lantern.modulate = lantern.modulate.lerp(Color(1.4, 1.18, 0.78), dawn)
+		halo.modulate = Color(1.08, 0.9, 0.62, halo.modulate.a)
+		light.color = Color(1.0, 0.78, 0.5).lerp(Color(1.15, 0.96, 0.72), dawn)
+	else:
+		light.color = Color(1.0, 0.74, 0.46)
 	flock.spent = burst_used and Game.moth_burst
 	RenderingServer.global_shader_parameter_set("player_pos", global_position + Vector2(0, -24))
 

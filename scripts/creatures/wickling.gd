@@ -25,6 +25,7 @@ func _ready() -> void:
 	add_to_group("beamed")
 	add_to_group("calmable")
 	add_to_group("foe")
+	add_to_group("wild")
 	collision_layer = 4
 	collision_mask = 1
 	floor_snap_length = 6
@@ -74,7 +75,8 @@ func receive_beam(delta: float) -> void:
 	calm_charge = minf(1.0, calm_charge + delta * 1.55)
 	if calm_charge >= 1.0:
 		soothe()
-		Game.calmed += 1
+		Kindled.kindle(self)
+		Game.tend()
 		AudioBed.play_at("calm", global_position)
 		Art.sparks(get_parent(), hit_center(), 10, Color(1.6, 1.3, 0.8), 120.0, 0.7)
 		Fx.ring(get_parent(), hit_center(), 230.0, Color(1.5, 1.3, 0.8, 0.9), 0.6)
@@ -97,7 +99,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		away = 1.0
 	velocity = Vector2(away * 330.0, -230.0)
 	if hp <= 0:
-		Game.shattered += 1
+		Game.fell()
 		AudioBed.play_at("shatter", global_position)
 		Art.sparks(get_parent(), hit_center(), 18, Color(1.9, 0.9, 0.5), 320.0, 0.7)
 		Fx.shards(get_parent(), hit_center(), 12, Color(1.5, 0.9, 1.1))
@@ -122,8 +124,10 @@ func _physics_process(delta: float) -> void:
 	var mood := 0.15
 	var want_squash := 1.0
 	var ember := Color(0, 0, 0)
+	if calmed and not Kindled.lapse(self, delta, "prowl"):
+		pass
 	if calmed:
-		velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
+		Kindled.drive(self, delta, 120.0)
 		want_squash = 0.8
 		mood = 0.0
 		ember = Color(0.16, 0.1, 0.02)

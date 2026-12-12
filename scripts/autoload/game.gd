@@ -6,6 +6,7 @@ signal health_changed
 signal soot_changed
 signal flags_changed
 signal glints_changed
+signal craft_changed
 
 var glints := 0
 var stopping := false
@@ -17,6 +18,16 @@ var syllables := 0
 var calmed := 0
 var shattered := 0
 var deaths := 0
+## What the cloak has learned. Ranks run 0..3. Influence at 3 does not let go.
+var craft_xp := 0
+var craft_next := 8
+var craft_points := 0
+var rank_influence := 0
+var rank_ward := 0
+var rank_moth := 0
+var rank_shard := 0
+var shards := 3
+var shard_fill := 0.0
 var shake_enabled := true
 var music_enabled := true
 var force_touch := false
@@ -91,6 +102,14 @@ func _process(delta: float) -> void:
 	travel_lock = maxf(0.0, travel_lock - delta)
 	lantern_energy = 0.28 + 0.72 * soot
 	lantern_radius = Feel.LANTERN_RADIUS * (0.55 + 0.45 * soot)
+	if shards < shards_max():
+		shard_fill += delta
+		if shard_fill >= 2.7:
+			shard_fill = 0.0
+			shards += 1
+			craft_changed.emit()
+	else:
+		shard_fill = 0.0
 
 func ask_travel(room_id: String, entrance: String) -> void:
 	if travel_lock > 0.0 or revising:
@@ -135,6 +154,81 @@ func revise() -> void:
 
 func note_soot() -> void:
 	soot_changed.emit()
+
+## How far the light leans. Kept fears warm it. Felled ones darken it.
+func temper() -> float:
+	var n := calmed + shattered
+	if n <= 0:
+		return 0.0
+	return clampf(float(calmed - shattered) / float(n), -1.0, 1.0)
+
+func calm_span() -> float:
+	if influence_mastered():
+		return 99999.0
+	return 36.0 + float(rank_influence) * 18.0
+
+func influence_mastered() -> bool:
+	return rank_influence >= 3
+
+func shards_max() -> int:
+	return 3 + rank_shard
+
+func ward_drain() -> float:
+	return 0.28 * (1.0 - 0.18 * float(rank_ward))
+
+func ward_chip() -> float:
+	return 0.3 * (1.0 - 0.2 * float(rank_ward))
+
+func tend() -> void:
+	calmed += 1
+	_grant(3)
+
+func fell() -> void:
+	shattered += 1
+	_grant(2)
+
+func _grant(amount: int) -> void:
+	craft_xp += amount
+	while craft_xp >= craft_next:
+		craft_xp -= craft_next
+		craft_points += 1
+		craft_next = mini(22, craft_next + 2)
+	craft_changed.emit()
+
+func spend(which: int) -> bool:
+	if craft_points <= 0:
+		return false
+	match which:
+		0:
+			if rank_influence >= 3:
+				return false
+			rank_influence += 1
+		1:
+			if rank_ward >= 3:
+				return false
+			rank_ward += 1
+		2:
+			if rank_moth >= 3:
+				return false
+			rank_moth += 1
+		3:
+			if rank_shard >= 3:
+				return false
+			rank_shard += 1
+			shards = mini(shards_max(), shards + 1)
+		_:
+			return false
+	craft_points -= 1
+	craft_changed.emit()
+	SaveGame.write_save()
+	return true
+
+func take_shard() -> bool:
+	if shards <= 0:
+		return false
+	shards -= 1
+	craft_changed.emit()
+	return true
 
 func mend(amount: int = 1) -> void:
 	if health >= health_max:

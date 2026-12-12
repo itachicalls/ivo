@@ -82,15 +82,14 @@ func receive_beam(delta: float) -> void:
 	calm_charge = minf(1.0, calm_charge + delta / 2.2)
 	if calm_charge >= 1.0:
 		soothe()
-		Game.calmed += 1
+		Kindled.kindle(self)
+		Game.tend()
 		AudioBed.play_at("calm", global_position, 0.0, 0.8)
 		Fx.ring(get_parent(), hit_center(), 300.0, Color(1.5, 1.3, 0.8, 0.9), 0.7)
 		Fx.moths(get_parent(), hit_center(), 5)
 		SaveGame.write_save()
 
 func receive_hit(from: Vector2, power: int = 1) -> void:
-	if calmed:
-		return
 	if power <= 0:
 		# The beak went into the cloak and did not come back out cleanly.
 		state = "reel"
@@ -102,7 +101,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 	flash = 1.0
 	velocity.x = signf(global_position.x - from.x) * 140.0
 	if hp <= 0:
-		Game.shattered += 1
+		Game.fell()
 		AudioBed.play_at("heron_voice", global_position, 2.0, 0.7)
 		AudioBed.play_at("shatter", global_position, -3.0)
 		Fx.shards(get_parent(), hit_center(), 14, Color(0.9, 1.4, 1.3))
@@ -129,8 +128,10 @@ func _physics_process(delta: float) -> void:
 	var ember := Vector3.ZERO
 	var want_lean := sin(t * 1.4) * 0.02
 	var want_push := 0.0
+	if calmed and not Kindled.lapse(self, delta, "wait"):
+		pass
 	if calmed:
-		velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
+		Kindled.drive(self, delta, 70.0)
 		want_lean = 0.2
 		ember = Vector3(0.2, 0.14, 0.02)
 		glow.color = Color("ffd98a")

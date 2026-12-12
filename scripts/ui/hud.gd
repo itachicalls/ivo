@@ -19,6 +19,7 @@ var help_label: Label
 var menu_rows: Array[Label] = []
 var menu_index := 0
 var help_open := false
+var cloak_open := false
 const GLYPH := 150.0
 const RING_SIZE := 250.0
 const REACH := 108.0
@@ -27,6 +28,10 @@ var stick_throw := STICK_THROW
 
 var bars: Array[ColorRect] = []
 var tally: Array[TextureRect] = []
+var oil_pips: Array[TextureRect] = []
+var shard_pips: Array[TextureRect] = []
+var thread: TextureRect
+var ledger: Label
 var cinema := 0.0
 
 func _ready() -> void:
@@ -44,10 +49,12 @@ func _ready() -> void:
 	_bars()
 	_mask()
 	_tally()
+	_meters()
 	_runes()
 	_pause()
 	Game.health_changed.connect(_refresh_mask)
 	Game.glints_changed.connect(_refresh_tally)
+	Game.craft_changed.connect(_refresh_meters)
 	_refresh_mask()
 	_refresh_tally()
 
@@ -101,6 +108,85 @@ func _refresh_tally() -> void:
 	var have := Game.glints % 5
 	for i in tally.size():
 		tally[i].modulate = Color(1.2, 1.1, 1.0, 1.0) if i < have else Color(0.5, 0.45, 0.7, 0.16)
+
+func _meters() -> void:
+	for _i in 5:
+		var pip := _pip(Art.GLINT)
+		if pip:
+			oil_pips.append(pip)
+	var shard_art := Art.SHARD if ResourceLoader.exists(Art.SHARD) else Art.GLINT
+	for _i in 6:
+		var pip := _pip(shard_art)
+		if pip:
+			shard_pips.append(pip)
+	thread = _pip(Art.MOTH_SMALL)
+	ledger = Label.new()
+	ledger.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ledger.add_theme_color_override("font_color", Color(0.95, 0.86, 0.72, 0.78))
+	ledger.add_theme_font_size_override("font_size", 16)
+	if ResourceLoader.exists("res://assets/fonts/CormorantGaramond-Italic.ttf"):
+		ledger.add_theme_font_override("font", load("res://assets/fonts/CormorantGaramond-Italic.ttf"))
+	add_child(ledger)
+	_refresh_meters()
+
+func _pip(path: String) -> TextureRect:
+	if not ResourceLoader.exists(path):
+		return null
+	var pip := TextureRect.new()
+	pip.texture = load(path)
+	pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pip.size = Vector2(14, 18)
+	add_child(pip)
+	return pip
+
+func _refresh_meters() -> void:
+	var lit := int(ceil(Game.soot * float(oil_pips.size()) - 0.001))
+	for i in oil_pips.size():
+		oil_pips[i].modulate = Color(1.25, 0.92, 0.55, 0.92 if i < lit else 0.14)
+	for i in shard_pips.size():
+		var held := i < Game.shards
+		var shown := i < Game.shards_max()
+		shard_pips[i].visible = shown
+		shard_pips[i].modulate = Color(0.85, 0.95, 1.15, 0.9 if held else 0.14)
+	if thread:
+		var fill := 0.2
+		if Game.craft_next > 0:
+			fill = 0.25 + 0.75 * float(Game.craft_xp) / float(Game.craft_next)
+		if Game.craft_points > 0:
+			fill = 0.7 + 0.3 * absf(sin(Time.get_ticks_msec() * 0.004))
+		thread.modulate = Color(1.3, 1.05, 0.75, fill)
+	if ledger:
+		var loose := ""
+		if Game.craft_points > 0:
+			loose = "    a thread"
+		ledger.text = "kept %d    felled %d%s" % [Game.calmed, Game.shattered, loose]
+
+func _seat_meters() -> void:
+	if ledger == null:
+		return
+	var hand := Handset.on
+	var gap := Handset.dip(4.0) if hand else 4.0
+	var oil_s := Handset.dip(10.0) if hand else 13.0
+	var shard_s := Handset.dip(11.0) if hand else 15.0
+	var origin := mask.position + Vector2(0, mask.size.y + (Handset.dip(8.0) if hand else 10.0))
+	for i in oil_pips.size():
+		oil_pips[i].size = Vector2(oil_s * 0.8, oil_s)
+		oil_pips[i].position = origin + Vector2(float(i) * (oil_s + gap), 0)
+	var row2 := origin + Vector2(0, oil_s + gap)
+	var shown := 0
+	for i in shard_pips.size():
+		shard_pips[i].size = Vector2(shard_s * 0.7, shard_s)
+		if shard_pips[i].visible:
+			shard_pips[i].position = row2 + Vector2(float(shown) * (shard_s + gap), 0)
+			shown += 1
+	if thread:
+		var moth := Handset.dip(16.0) if hand else 20.0
+		thread.size = Vector2(moth * 1.15, moth)
+		thread.position = row2 + Vector2(0, shard_s + gap)
+	ledger.add_theme_font_size_override("font_size", int(Handset.dip(13.0)) if hand else 16)
+	ledger.position = thread.position + Vector2((thread.size.x + gap) if thread else 0.0, 0)
+	ledger.size = Vector2(Handset.dip(220.0) if hand else 280.0, Handset.dip(20.0) if hand else 24.0)
 
 func _refresh_mask() -> void:
 	var hurt := 1.0 - float(Game.health) / float(Game.health_max)
@@ -181,7 +267,7 @@ func _pause() -> void:
 	pause_layer.add_child(dim)
 	pause_title = _label("The breath holds.", 60, Vector2.ZERO)
 	pause_layer.add_child(pause_title)
-	for _i in 7:
+	for _i in 8:
 		var row := _label("", 36, Vector2.ZERO)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pause_layer.add_child(row)
@@ -229,6 +315,8 @@ func _process(delta: float) -> void:
 		if dock_node:
 			dock_node.offset_right = -40.0 - Handset.right
 			dock_node.offset_bottom = -30.0 - Handset.bottom
+	_seat_meters()
+	_refresh_meters()
 	var show := InputDevice.runes_on()
 	runes.visible = show
 	# While someone is speaking any touch turns the page, so the runes step back.
@@ -286,12 +374,25 @@ func _process(delta: float) -> void:
 	cracks.visible = plain
 	for glint in tally:
 		glint.visible = plain
+	for pip in oil_pips:
+		pip.visible = plain
+	for i in shard_pips.size():
+		shard_pips[i].visible = plain and i < Game.shards_max()
+	if thread:
+		thread.visible = plain
+	if ledger:
+		ledger.visible = plain
 	if Input.is_action_just_pressed("pause") and plain:
 		if not pause_layer.visible:
 			_set_paused(true)
 		elif help_open:
 			help_open = false
 			AudioBed.play("ui_back")
+		elif cloak_open:
+			cloak_open = false
+			menu_index = 6
+			AudioBed.play("ui_back")
+			_refresh_menu()
 		else:
 			_set_paused(false)
 
@@ -299,6 +400,20 @@ func _scene_showing() -> bool:
 	return Game.director != null and Game.director.showing()
 
 func _menu_text(i: int) -> String:
+	if cloak_open:
+		match i:
+			0:
+				return _craft_line(0, "Influence")
+			1:
+				return _craft_line(1, "Ward")
+			2:
+				return _craft_line(2, "Moths")
+			3:
+				return _craft_line(3, "Shards")
+			4:
+				return "Back"
+			_:
+				return ""
 	match i:
 		0:
 			return "Resume"
@@ -312,6 +427,8 @@ func _menu_text(i: int) -> String:
 			return "Touch runes    %s" % ("on" if InputDevice.runes_on() else "off")
 		5:
 			return "The names"
+		6:
+			return "The cloak"
 		_:
 			return "Return to the title"
 
@@ -330,7 +447,9 @@ func _layout_menu() -> void:
 		title_h = Handset.dip(40.0)
 	_place(pause_title, Vector2(mid.x - wide * 0.5, box.position.y + (Handset.dip(16.0) if Handset.on else 28.0)), wide, title_h)
 	# Resume sits on the center of the screen, so a touch there still wakes the breath.
-	var slots := [1, 0, 2, 3, 4, 5, 6]
+	var slots := [1, 0, 2, 3, 4, 5, 6, 7]
+	if cloak_open:
+		slots = [0, 1, 2, 3, 4, 5, 6, 7]
 	var step := 46.0 if box.size.y < 980.0 else 54.0
 	if Handset.on:
 		step = maxf(step, Handset.dip(46.0))
@@ -351,7 +470,7 @@ func _refresh_menu() -> void:
 		help_label.add_theme_font_size_override("font_size", int(Handset.dip(16.0)))
 	for i in menu_rows.size():
 		var row := menu_rows[i]
-		row.visible = not help_open
+		row.visible = not help_open and not (cloak_open and i > 4)
 		var mark := ">  " if i == menu_index else "    "
 		row.text = mark + _menu_text(i)
 		var hot := i == menu_index
@@ -363,7 +482,11 @@ func _refresh_menu() -> void:
 	if help_open:
 		help_label.text = _help_text(by_hand)
 	else:
-		pause_hint.text = "Up and down choose. E confirms. Esc resumes." if not by_hand else "A touch chooses. A touch in the middle resumes."
+		if cloak_open:
+			var loose := "A thread is loose." if Game.craft_points > 0 else "The cloak is still gathering."
+			pause_hint.text = "Kept %d.  Felled %d.  %s" % [Game.calmed, Game.shattered, loose]
+		else:
+			pause_hint.text = "Up and down choose. E confirms. Esc resumes." if not by_hand else "A touch chooses. A touch in the middle resumes."
 
 func _help_text(by_hand: bool) -> String:
 	var close := "A touch closes this page." if by_hand else "E or Esc closes this page."
@@ -380,6 +503,9 @@ func _help_text(by_hand: bool) -> String:
 		"After the moths are in the cloak, %s in the air is a second leap." % InputDevice.burst_word(),
 		"Over water, hold %s on a reflection. Held, it will bear you for a while." % InputDevice.lantern_word(),
 		"A thing in armour is struck from behind, or from above.",
+		"A fear quieted by the lantern turns on the others, until it is felled or the light lets go.",
+		"Kept and felled are both remembered. The lantern warms or darkens with them.",
+		"The cloak, in the pause, spends a thread on influence, the ward, the moths, or the shards.",
 		"%s pauses." % InputDevice.pause_word(),
 		"",
 		close,
@@ -393,7 +519,30 @@ func _row_at(at: Vector2) -> int:
 			return i
 	return -1
 
+func _craft_line(which: int, name: String) -> String:
+	var ranks: Array[int] = [Game.rank_influence, Game.rank_ward, Game.rank_moth, Game.rank_shard]
+	var dots := ""
+	for n in 3:
+		dots += "●" if n < ranks[which] else "○"
+	var extra := ""
+	if which == 0:
+		extra = "    they stay" if Game.influence_mastered() else "    %ds" % int(Game.calm_span())
+	elif which == 3:
+		extra = "    %d" % Game.shards_max()
+	return "%s    %s%s" % [name, dots, extra]
+
 func _activate(i: int) -> void:
+	if cloak_open:
+		if i == 4:
+			cloak_open = false
+			menu_index = 6
+			AudioBed.play("ui_back")
+		elif Game.spend(i):
+			AudioBed.play("ui_ok")
+		else:
+			AudioBed.play("ui_back")
+		_refresh_menu()
+		return
 	if i != 0:
 		AudioBed.play("ui_ok")
 	match i:
@@ -418,6 +567,10 @@ func _activate(i: int) -> void:
 			_set_paused(false)
 			_read_names()
 		6:
+			cloak_open = true
+			menu_index = 0
+			_refresh_menu()
+		7:
 			_set_paused(false)
 			Game.travel_requested.emit("__title", "")
 
@@ -435,12 +588,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			if key == KEY_E or key == KEY_ENTER or key == KEY_SPACE or key == KEY_Z:
 				help_open = false
 			return
+		var span := 5 if cloak_open else menu_rows.size()
 		match key:
 			KEY_UP, KEY_W:
-				menu_index = posmod(menu_index - 1, menu_rows.size())
+				menu_index = posmod(menu_index - 1, span)
 				AudioBed.play("ui_move")
 			KEY_DOWN, KEY_S:
-				menu_index = posmod(menu_index + 1, menu_rows.size())
+				menu_index = posmod(menu_index + 1, span)
 				AudioBed.play("ui_move")
 			KEY_E, KEY_ENTER, KEY_SPACE, KEY_Z:
 				_activate(menu_index)
@@ -604,6 +758,12 @@ func _pointer(at: Vector2) -> void:
 	if help_open:
 		help_open = false
 		return
+	if cloak_open:
+		var picked := _row_at(at)
+		if picked >= 0:
+			menu_index = picked
+			_activate(picked)
+		return
 	var row := _row_at(at)
 	# Empty space, and the center row, both resume. A listed row does what it says.
 	if row <= 0:
@@ -619,6 +779,11 @@ func retreat() -> bool:
 	if help_open:
 		help_open = false
 		AudioBed.play("ui_back")
+	elif cloak_open:
+		cloak_open = false
+		menu_index = 6
+		AudioBed.play("ui_back")
+		_refresh_menu()
 	else:
 		_set_paused(false)
 	return true
@@ -627,6 +792,7 @@ func _set_paused(value: bool) -> void:
 	if value:
 		_release_all()
 		help_open = false
+		cloak_open = false
 		menu_index = 0
 		_layout_menu()
 		_refresh_menu()

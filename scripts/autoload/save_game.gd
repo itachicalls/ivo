@@ -48,6 +48,14 @@ func load_game() -> void:
 	Game.shattered = int(data.get("shattered", 0))
 	Game.deaths = int(data.get("deaths", 0))
 	Game.glints = int(data.get("glints", 0))
+	Game.craft_xp = int(data.get("craft_xp", 0))
+	Game.craft_next = int(data.get("craft_next", 8))
+	Game.craft_points = int(data.get("craft_points", 0))
+	Game.rank_influence = clampi(int(data.get("rank_influence", 0)), 0, 3)
+	Game.rank_ward = clampi(int(data.get("rank_ward", 0)), 0, 3)
+	Game.rank_moth = clampi(int(data.get("rank_moth", 0)), 0, 3)
+	Game.rank_shard = clampi(int(data.get("rank_shard", 0)), 0, 3)
+	Game.shards = clampi(int(data.get("shards", Game.shards_max())), 0, Game.shards_max())
 	Game.shake_enabled = bool(data.get("shake", true))
 	Game.music_enabled = bool(data.get("music", true))
 	Game.force_touch = bool(data.get("touch", false))
@@ -69,6 +77,14 @@ func write_save() -> void:
 		"shattered": Game.shattered,
 		"deaths": Game.deaths,
 		"glints": Game.glints,
+		"craft_xp": Game.craft_xp,
+		"craft_next": Game.craft_next,
+		"craft_points": Game.craft_points,
+		"rank_influence": Game.rank_influence,
+		"rank_ward": Game.rank_ward,
+		"rank_moth": Game.rank_moth,
+		"rank_shard": Game.rank_shard,
+		"shards": Game.shards,
 		"shake": Game.shake_enabled,
 		"music": Game.music_enabled,
 		"touch": Game.force_touch,
@@ -114,6 +130,15 @@ func wipe() -> void:
 	Game.shattered = 0
 	Game.deaths = 0
 	Game.glints = 0
+	Game.craft_xp = 0
+	Game.craft_next = 8
+	Game.craft_points = 0
+	Game.rank_influence = 0
+	Game.rank_ward = 0
+	Game.rank_moth = 0
+	Game.rank_shard = 0
+	Game.shards = 3
+	Game.shard_fill = 0.0
 	Game.room = "conservatory"
 	Game.checkpoint_room = "conservatory"
 	Game.checkpoint_pos = Vector2(420, 980)
