@@ -28,7 +28,8 @@ var stamp_x := 0.0
 var t := 0.0
 var lurch := 0.0
 
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
+var nod := Vector2.ZERO
 var mat: ShaderMaterial
 var cone: Sprite2D
 var pool: Sprite2D
@@ -41,17 +42,9 @@ func _ready() -> void:
 	z_index = 3
 	floor_y = position.y
 	gaze_x = sweep_to
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.REGISTRAR):
-		sprite.texture = load(Art.REGISTRAR)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		sprite.centered = false
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.5, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/hem.gdshader")
-	mat.set_shader_parameter("hem", 0.6)
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.REGISTRAR, TALL, PaintRig.Plate.Cut.COAT)
+	mat = sprite.mat
+	mat.set_shader_parameter("hand", Vector4(0.44, 0.36, -0.19, 0.21))
 	add_child(sprite)
 	eye_light = PointLight2D.new()
 	eye_light.color = Color("ffd98a")
@@ -228,18 +221,20 @@ func _show(delta: float) -> void:
 	var lit := 1.0 - rest
 	# The head follows the lamp, and the whole figure bows once it has nothing to read.
 	var lean := clampf((gaze_x - global_position.x + 600.0) / 1400.0, -0.5, 0.5) * 0.07
-	var want := lean - (0.09 if lurch > 0.0 else 0.0) - rest * 0.16
-	sprite.rotation = lerpf(sprite.rotation, want, 1.0 - exp(-6.0 * delta))
-	sprite.position.y = sin(t * 1.3) * 3.0
+	var focus := smoothstep(0, 0.56, 0.62 - timer) if state == "notice" else 0.0
+	var impact := smoothstep(0.78, 1.1, timer) if state == "lift" else 0.0
+	var knock := sin(lurch * 16) * lurch
+	var read := Vector2(lean * 530 - focus * 17 + knock * 32, sin(t * 1.3) * 5 - focus * 14 + impact * 23)
+	nod = nod.lerp(read.lerp(Vector2(-29, 58), rest), 1.0 - exp(-12 * delta))
+	var wrist := Vector2(8 * knock, -14 * focus + 11 * impact)
+	sprite.bend(nod, wrist, Vector2.ZERO, Vector2(sin(t * 1.1) * 6 * lit + 15 * knock, 0))
 	sprite.modulate = Color.WHITE.lerp(Color(0.7, 0.66, 0.78), rest)
 	if mat:
-		mat.set_shader_parameter("sway", t * 0.9)
-		mat.set_shader_parameter("stride", sin(t * 1.1) * 0.2)
 		mat.set_shader_parameter("ember", Vector3(0.16, 0.03, 0.05) if angry and not folded else Vector3.ZERO)
-	var eye := global_position + EYE.rotated(sprite.rotation)
+	var eye := global_position + EYE + nod
 	var foot := Vector2(gaze_x, floor_y - 10.0)
 	var reach := foot - eye
-	eye_light.position = EYE.rotated(sprite.rotation)
+	eye_light.position = EYE + nod
 	eye_light.color = Color(tint.r, tint.g, tint.b).clamp()
 	eye_light.energy = (0.9 + sin(t * 9.0) * 0.06) * lit
 	cone.visible = lit > 0.02 and cone.texture != null
@@ -255,6 +250,9 @@ func _show(delta: float) -> void:
 	pool_light.color = Color(tint.r, tint.g, tint.b).clamp()
 	pool_light.energy = 1.0 * lit
 	if stamp.visible:
+		var squash := impact * sin((1.1 - timer) * 29) * 0.075
+		if stamp.texture:
+			stamp.scale = Vector2(1.0 + squash, 1.0 - squash) * (stamp_tall / stamp.texture.get_height())
 		var high := floor_y - 900.0
 		var y := floor_y
 		if state == "stamp":

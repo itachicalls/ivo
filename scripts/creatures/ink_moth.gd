@@ -17,7 +17,7 @@ var flash := 0.0
 var t := 0.0
 var vel := Vector2.ZERO
 var stung := false
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
 var mat: ShaderMaterial
 var glow: PointLight2D
 
@@ -30,17 +30,8 @@ func _ready() -> void:
 	home = position
 	t = position.x * 0.01
 	z_index = 9
-	sprite = Sprite2D.new()
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/wings.gdshader")
-	if ResourceLoader.exists(Art.INK_MOTH):
-		sprite.texture = load(Art.INK_MOTH)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		mat.set_shader_parameter("aspect", float(sprite.texture.get_width()) / float(sprite.texture.get_height()))
-	mat.set_shader_parameter("body", 0.1)
-	mat.set_shader_parameter("reach", 0.72)
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.INK_MOTH, TALL, PaintRig.Plate.Cut.WINGS, Vector2(0.5, 0.5))
+	mat = sprite.mat
 	add_child(sprite)
 	glow = PointLight2D.new()
 	glow.color = Color("ff9a45")
@@ -86,6 +77,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		AudioBed.play_at("flutter", global_position, 4.0)
 		Fx.shards(get_parent(), global_position, 10, Color(0.9, 0.45, 0.25))
 		SaveGame.write_save()
+		sprite.shed(self, Vector2(vel.x * 0.1, 31), signf(vel.x) * 0.45, Vector2(0.24, 1.3), 0.33)
 		queue_free()
 	else:
 		state = "rise"
@@ -157,14 +149,16 @@ func _process(delta: float) -> void:
 				state = "circle"
 		glow.color = Color("ff9a45")
 	position += vel * delta
-	mat.set_shader_parameter("flap", flap)
+	# Hold the candle upright while the lower lobes trail its turn.
+	var bank := clampf(vel.x * 0.0009, -0.16, 0.16)
+	var focus := smoothstep(0, 0.44, 0.48 - timer) if state == "mark" else 0.0
+	var dive := 1.0 if state == "dive" else 0.0
+	var nip := PaintRig.Plate.nip(self)
+	sprite.beat(delta, 0.69 * flap + focus * 0.35 - dive * 0.52, bank + flash * 0.28,
+		10, Vector2(-bank * 46, 5 * sin(t * 5 - 1.2) + dive * 9), 27)
+	sprite.position.y = -focus * 9 + nip * 7
+	sprite.scale = Vector2(1.0 - dive * 0.09 - flash * 0.16, 1.0 + dive * 0.09 - focus * 0.09)
 	mat.set_shader_parameter("flash", flash)
 	mat.set_shader_parameter("ember", ember)
 	glow.energy = lerpf(glow.energy, 0.7 if state == "mark" or state == "dive" else 0.32, 0.12)
-	sprite.rotation = lerpf(sprite.rotation, clampf(vel.x * 0.0008, -0.25, 0.25), 0.15)
-	var face := vel.x
-	if keeper and absf(vel.x) < 12.0:
-		face = keeper.global_position.x - global_position.x
-	if sprite.texture and absf(face) > 4.0:
-		var s := absf(sprite.scale.y)
-		sprite.scale.x = s * signf(face)
+	sprite.rotation = lerpf(sprite.rotation, -bank + flash * signf(vel.x) * 0.38, 1.0 - exp(-9 * delta))

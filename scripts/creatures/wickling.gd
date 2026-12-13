@@ -41,7 +41,7 @@ func _ready() -> void:
 	rig.z_index = 8
 	add_child(rig)
 	if ResourceLoader.exists(Art.WICKLING):
-		rig.build(load(Art.WICKLING), 68.0, 0.3, 0.5)
+		rig.build(Art.WICKLING, 68.0, PaintRig.Plate.Cut.WICK)
 	glow = PointLight2D.new()
 	glow.color = Color("ff8a4a")
 	glow.energy = 0.22
@@ -105,6 +105,8 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Fx.shards(get_parent(), hit_center(), 12, Color(1.5, 0.9, 1.1))
 		Fx.burst(get_parent(), hit_center(), 240.0, Color(1.9, 1.0, 0.6))
 		SaveGame.write_save()
+		if rig.body:
+			rig.body.shed(self, Vector2(away * 25, -38), away * 0.42, Vector2(0.45, 1.18), 0.39)
 		queue_free()
 	else:
 		AudioBed.play_at("wick_hurt", global_position)
@@ -218,10 +220,33 @@ func _physics_process(delta: float) -> void:
 		glow.energy = lerpf(glow.energy, 0.22 + mood * 0.25, 0.1)
 	squash = lerpf(squash, want_squash, 1.0 - exp(-14.0 * delta))
 	if rig and rig.body:
-		rig.scale = Vector2(dir * (2.0 - squash) if absf(squash - 1.0) > 0.01 else dir, squash)
-		rig.animate(delta, absf(velocity.x), mood)
+		var airborne := state == "pounce" or not is_on_floor()
+		rig.animate(delta, 0.0 if airborne else absf(velocity.x), mood, 22.0, dir, squash)
 		rig.set_flash(flash)
 		rig.set_ember(ember)
+		# The flame is buoyant even when the kitten flattens to spring.
+		var flame := Vector2(4.0 * sin(rig.phase * 1.9), sin(rig.phase * 1.4) * 9.0 - mood * 7.0)
+		var muzzle := Vector2(2.0 * mood, sin(rig.phase) * 2.0)
+		var bound := 0.0
+		match state:
+			"spit":
+				muzzle += Vector2(-6, -9) * smoothstep(0.0, 0.34, 0.46 - timer)
+			"crouch":
+				muzzle += Vector2(-4, 5) * smoothstep(0.0, 0.38, 0.46 - timer)
+				flame.y -= 8.0
+			"pounce":
+				bound = 7.0
+				flame = Vector2(-9, clampf(-velocity.y * 0.037, -16, 16))
+			"recover":
+				if spit_cool > 1.0:
+					muzzle.x += 9.0 * smoothstep(0.25, 0.45, timer)
+				else:
+					muzzle.y += 8.0 * smoothstep(0.52, 0.75, timer)
+			"stagger":
+				muzzle.y -= timer * 20.0
+		muzzle += Vector2(-8, -6) * flash + Vector2(-2, 5) * calm_charge
+		flame += Vector2(7, 10) * rig.body.turn
+		rig.pose(muzzle, flame, 6.0, bound)
 		if state == "pounce":
 			rig.rotation = lerpf(rig.rotation, clampf(velocity.y * 0.0012, -0.5, 0.5) * dir, 0.3)
 		else:

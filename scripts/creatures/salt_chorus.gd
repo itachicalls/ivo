@@ -14,8 +14,8 @@ var held := 0.0
 var flash := 0.0
 var swipe := 0.0
 var t := 0.0
-var fit := 1.0
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
+var brace := 0.0
 var mat: ShaderMaterial
 
 func _ready() -> void:
@@ -35,17 +35,9 @@ func _ready() -> void:
 	col.shape = shape
 	col.position = Vector2(0, -78)
 	add_child(col)
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.MANNEQUIN):
-		sprite.texture = load(Art.MANNEQUIN)
-		fit = TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(fit, fit)
-		sprite.centered = false
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.5, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/hem.gdshader")
-	mat.set_shader_parameter("hem", 0.55)
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.MANNEQUIN, TALL, PaintRig.Plate.Cut.COAT, Vector2(0.5, 0.95))
+	mat = sprite.mat
+	mat.set_shader_parameter("hand", Vector4(0.55, 0.55, 0.29, 0.29))
 	sprite.modulate = Color(0.9, 0.82, 0.8)
 	add_child(sprite)
 
@@ -77,6 +69,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Game.fell()
 		AudioBed.play_at("shatter", global_position)
 		Fx.shards(get_parent(), hit_center(), 10, Color(0.85, 0.55, 0.45))
+		sprite.shed(self, Vector2(-dir * 7, 2), dir * 0.58, Vector2(1.08, 0.28), 0.32)
 		queue_free()
 	else:
 		AudioBed.play_at("wick_hurt", global_position, -1.0, 0.8)
@@ -112,11 +105,18 @@ func _physics_process(delta: float) -> void:
 			if not calmed:
 				dir = toward
 	if sprite:
-		sprite.scale = Vector2(fit * look, fit)
-		sprite.position.y = sin(t * 0.7) * 2.5
+		var step := sprite.step(delta, absf(velocity.x), 38.0)
+		var ready := keeper and not calmed and swipe < 0.24 and global_position.distance_to(keeper.global_position) < 165
+		brace = lerpf(brace, 1.0 if ready else 0.0, 1.0 - exp(-14 * delta))
+		# A stiff double knock: the wrists arrive before the nodding head.
+		var clap := maxf(smoothstep(0.86, 1.15, swipe), PaintRig.Plate.nip(self))
+		var nod := sin(21 * (1.15 - swipe)) * smoothstep(0.38, 1.0, swipe)
+		var head := Vector2(6 * nod - 10 * flash, 4 * sin(t * 1.8) + 7 * calm_charge)
+		var hands := Vector2(18 * clap - 6 * brace, -18 * brace - 6 * clap + 4 * sin(t * 1.6))
+		sprite.bend(head, hands, Vector2(step.x * 6, -5 * maxf(0, step.y)), Vector2(-step.x * 6, 5 * minf(0, step.y)))
+		sprite.scale.x = sprite.facing(look, delta)
+		sprite.rotation = look * (0.12 * clap - 0.08 * brace - flash * 0.14 + 0.013 * sin(t * 1.3))
 	if mat:
-		mat.set_shader_parameter("sway", t * 0.85)
-		mat.set_shader_parameter("stride", sin(t * 1.3) * 0.28)
 		mat.set_shader_parameter("flash", flash)
 		mat.set_shader_parameter("ember", Vector3(0.22, 0.12, 0.05) if calmed else Vector3.ZERO)
 	move_and_slide()

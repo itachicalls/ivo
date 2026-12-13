@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "res://shaders/orchard_air.gdshaderinc"
 
 // A painted cutout seen through another interval of air. Feather the
 // cut sides, but keep the shapes of the twigs and bars in silhouette.
@@ -11,8 +12,12 @@ uniform vec2 sides = vec2(0.0, 1.0);
 uniform float flutter = 0.0;
 uniform float phase;
 uniform bool hanging = false;
+uniform bool foliage = false;
 
 void vertex() {
+	if (foliage) {
+		VERTEX = (UV - 0.5) / TEXTURE_PIXEL_SIZE;
+	}
 	float tip = hanging ? UV.y : 1.0 - UV.y;
 	if (hanging) {
 		// Jumps expose the top cut of a bough. Keep its root above the
@@ -21,7 +26,18 @@ void vertex() {
 		float top = (view * vec4(VERTEX.x, VERTEX.y - UV.y / TEXTURE_PIXEL_SIZE.y, 0.0, 1.0)).y;
 		VERTEX.y -= max(0.0, top + 2.0) / max(0.001, view[1].y);
 	}
-	VERTEX.x += sin(phase + TIME * 0.69) * flutter * tip / TEXTURE_PIXEL_SIZE.x;
+	if (foliage) {
+		// A broad sweep through the bough and a later, smaller recoil at
+		// the tips. Keep phase local so parallax never drives the wind.
+		float lag = tip * (0.62 + 0.4 * UV.x);
+		float gust = orchard_air(TIME, phase, lag);
+		float tail = sin(TIME * 1.87 - phase * 2.3 - lag * 2.2 - UV.x * 7.0);
+		float lean = (gust * 0.78 + tail * 0.34 * tip) * flutter * tip * tip / TEXTURE_PIXEL_SIZE.x;
+		VERTEX.x += lean * sign(MODEL_MATRIX[0].x);
+		VERTEX.y += (hanging ? -1.0 : 1.0) * lean * lean * TEXTURE_PIXEL_SIZE.y;
+	} else {
+		VERTEX.x += sin(phase + TIME * 0.69) * flutter * tip / TEXTURE_PIXEL_SIZE.x;
+	}
 }
 
 void fragment() {

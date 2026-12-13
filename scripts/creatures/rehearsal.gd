@@ -24,7 +24,10 @@ var span := 620.0
 var lunge_from := 0.0
 var lunge_to := 0.0
 var face := -1.0
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
+var hand := Vector2.ZERO
+var last_mark := 0.0
+var bow := 0.0
 var mat: ShaderMaterial
 var glow: PointLight2D
 
@@ -33,17 +36,10 @@ func _ready() -> void:
 	add_to_group("hittable")
 	z_index = 6
 	home = position.x
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.REHEARSAL):
-		sprite.texture = load(Art.REHEARSAL)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		sprite.centered = false
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.42, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/hem.gdshader")
-	mat.set_shader_parameter("hem", 0.5)
-	sprite.material = mat
+	last_mark = home
+	sprite = PaintRig.Plate.new(Art.REHEARSAL, TALL, PaintRig.Plate.Cut.COAT, Vector2(0.42, 0.97))
+	mat = sprite.mat
+	mat.set_shader_parameter("hand", Vector4(0.28, 0.62, 0.22, 0.34))
 	add_child(sprite)
 	glow = PointLight2D.new()
 	glow.color = Color("7ee0d0")
@@ -136,6 +132,7 @@ func _break_scene(caught: bool = true) -> void:
 
 func _rest_broken() -> void:
 	broken = true
+	bow = 1.0
 	state = "fold"
 	_dim()
 
@@ -160,25 +157,35 @@ func _process(delta: float) -> void:
 	if not broken and state != "lunge":
 		_face_keeper()
 	if sprite and sprite.texture:
-		var s := absf(sprite.scale.y)
 		# The lantern sits on the left of the painting, so the mirror points that hand at the keeper.
-		sprite.scale.x = -s * face
+		sprite.scale.x = sprite.facing(-face, delta, 0.16)
 	var winding := state == "wind" or state == "line"
 	# Its arm remembers the gesture a beat after Ivo has lowered the lamp.
 	var echo: float = Game.director.performance(1) if Game.staged and Game.director else 0.0
 	if sprite and mat:
-		var wind := 1.0 if winding else 0.0
-		var lean := -wind * 0.1 + clampf(pose / 0.42, 0.0, 1.0) * 0.16 - echo * 0.072
+		var step := sprite.step(delta, minf(120, absf(position.x - last_mark) / maxf(delta, 0.001)), 47)
+		last_mark = position.x
+		var word := sin((0.85 - timer) * 16) if state == "line" else 0.0
+		var draw := smoothstep(0, 0.43, 0.5 - timer) if state == "wind" else 0.0
+		var swing := smoothstep(0, 0.16, 0.2 - timer) if state == "lunge" else clampf(pose / 0.42, 0, 1)
+		var lean := -draw * 0.16 + swing * 0.16 - echo * 0.072 + word * 0.022 - flash * 0.15
+		var cue := Vector2(-6 * word + 12 * draw - 22 * swing, -21 * draw - 13 * echo - 6 * swing)
 		if state == "stagger":
-			lean = -0.22 + sin(t * 22.0) * 0.03
-		sprite.rotation = lerpf(sprite.rotation, lean * face if not broken else 0.2, 0.18)
-		sprite.position.y = sin(t * 1.9) * 2.5
-		mat.set_shader_parameter("sway", t * (0.9 + wind * 3.0))
-		mat.set_shader_parameter("stride", sin(t * 7.0) * (0.35 + wind))
+			lean = (-0.22 + sin(t * 22.0) * 0.03) * smoothstep(0, 0.5, timer)
+			cue = Vector2(sin(timer * 15) * timer * 6, 15)
+		if broken:
+			bow = minf(1.0, bow + delta * 1.55)
+			cue = Vector2(6, 18)
+		hand = hand.lerp(cue, 1.0 - exp(-21 * delta))
+		var head := Vector2(flash * 13 - 12 * bow, word * 5 + 19 * bow + sin(t * 1.9) * 2 * (1 - bow))
+		var hem := 6 * step.x + 11 * swing
+		sprite.bend(head, hand, Vector2(hem, -absf(step.y) * 6), Vector2(-hem * 0.5, 0))
+		sprite.rotation = lerpf(sprite.rotation, lean * face if not broken else 0.2, 1.0 - exp(-12 * delta))
+		sprite.scale.y = 1.0 - 0.22 * smoothstep(0, 1, bow)
 		mat.set_shader_parameter("ember", Vector3(0.15, 0.35, 0.3) if (pose > 0.0 or winding) and not broken else Vector3.ZERO)
 		mat.set_shader_parameter("flash", flash)
 	if glow:
-		glow.position.x = 70.0 * face
+		glow.position = sprite.transform * (Vector2(-31, -86) + hand)
 		glow.energy = lerpf(glow.energy, 0.12 if broken else (1.1 if winding or pose > 0.0 else 0.45 + echo * 0.65), 0.1)
 	if broken or Game.talking or Game.revising:
 		return

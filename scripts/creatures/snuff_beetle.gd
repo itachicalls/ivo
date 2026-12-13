@@ -22,7 +22,7 @@ var held := 0.0
 var cool := 0.8
 var turned := 0.0
 var t := 0.0
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
 var mat: ShaderMaterial
 var glow: PointLight2D
 var bite: Area2D
@@ -45,14 +45,8 @@ func _ready() -> void:
 	col.shape = shape
 	col.position = Vector2(0, -30)
 	add_child(col)
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.BEETLE):
-		sprite.texture = load(Art.BEETLE)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/flash.gdshader")
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.BEETLE, TALL, PaintRig.Plate.Cut.BEETLE, Vector2(0.5, 0.5))
+	mat = sprite.mat
 	sprite.z_index = 8
 	sprite.position = Vector2(0, -TALL * 0.5 + 6.0)
 	add_child(sprite)
@@ -139,6 +133,7 @@ func _wound(from: Vector2, power: int) -> void:
 		Fx.shards(get_parent(), hit_center(), 14, Color(1.3, 0.8, 1.5))
 		Fx.burst(get_parent(), hit_center(), 260.0, Color(1.6, 0.9, 1.8))
 		SaveGame.write_save()
+		sprite.shed(self, Vector2(-dir * 17, -20), dir * 1.55, Vector2(0.66, 0.66), 0.39)
 		queue_free()
 	else:
 		AudioBed.play_at("beetle_voice", global_position, 2.0, 1.3)
@@ -244,9 +239,25 @@ func _physics_process(delta: float) -> void:
 		glow.energy = lerpf(glow.energy, 0.3 + (0.3 if state == "notice" or state == "charge" else 0.0), 0.1)
 	turned = lerpf(turned, want_turn, 1.0 - exp(-12.0 * delta))
 	if sprite:
-		sprite.scale.x = absf(sprite.scale.y) * dir
-		sprite.rotation = (lean * dir) + rock + turned * PI * dir
-		sprite.position.y = -TALL * 0.5 + 6.0 - absf(sin(t * 7.0)) * (2.0 if state == "graze" else 0.0) + turned * 8.0
+		var paw := sprite.step(delta, absf(velocity.x), 36.0 if state == "charge" else 16.0)
+		var horn := Vector2(0, sin(t * 3.2) * 3.0)
+		var brake := smoothstep(0.15, 0.55, timer) if state == "skid" else 0.0
+		if state == "notice":
+			horn = Vector2(-3, 15) * smoothstep(0.0, 0.48, 0.6 - timer)
+			paw = Vector2(sin(t * 24), cos(t * 24))
+		elif state == "charge":
+			horn = Vector2(7, -4)
+		elif state == "turned":
+			paw = Vector2(sin(t * 29), cos(t * 29)) * (1.0 - calm_charge)
+		var jolt := flash * flash
+		var kick := 6.0 + turned * 4.0
+		sprite.bend(horn + Vector2(6 * PaintRig.Plate.nip(self) - 12 * jolt, -8 * brake),
+			Vector2(-3 * paw.x, 6 * jolt - 3 * brake),
+			Vector2(paw.x, -maxf(0.0, paw.y)) * kick, Vector2(-paw.x, minf(0.0, paw.y)) * kick)
+		sprite.scale.x = sprite.facing(dir, delta)
+		sprite.rotation = (lean - jolt * 0.13) * dir + rock + turned * PI * dir
+		# Let the corners of the shell clear the turf on both rolls.
+		sprite.position.y = -TALL * 0.5 + 6.0 - absf(paw.y) * 2.0 + turned * 8.0 - sin(turned * PI) * 22.0
 	mat.set_shader_parameter("flash", flash)
 	mat.set_shader_parameter("ember", ember)
 	move_and_slide()

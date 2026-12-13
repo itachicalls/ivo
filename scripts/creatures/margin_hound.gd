@@ -41,7 +41,7 @@ func _ready() -> void:
 	rig.z_index = 8
 	add_child(rig)
 	if ResourceLoader.exists(Art.HOUND):
-		rig.build(load(Art.HOUND), TALL, 0.24, 0.48)
+		rig.build(Art.HOUND, TALL, PaintRig.Plate.Cut.HOUND)
 	glow = PointLight2D.new()
 	glow.color = Color("e07030")
 	glow.energy = 0.25
@@ -98,6 +98,8 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Game.fell()
 		AudioBed.play_at("shatter", global_position)
 		Fx.shards(get_parent(), hit_center(), 10, Color(0.6, 0.4, 0.9))
+		if rig.body:
+			rig.body.shed(self, Vector2(-dir * 23, 0), -dir * 0.34, Vector2(0.78, 0.35), 0.3)
 		queue_free()
 	else:
 		AudioBed.play_at("beetle_voice", global_position, 2.0, 0.8)
@@ -176,9 +178,24 @@ func _physics_process(delta: float) -> void:
 		velocity.x = dir * 78.0
 	if rig and rig.body:
 		squash = lerpf(squash, want, 0.18)
-		var sx := dir * (2.0 - squash) if absf(squash - 1.0) > 0.02 else dir
-		rig.scale = Vector2(sx, squash)
-		rig.animate(delta, absf(velocity.x), mood)
+		rig.animate(delta, absf(velocity.x), mood, 43.0, dir, squash)
+		# A low nose reads the page in short double sniffs. The tail goes
+		# rigid during the bite, then drops before the shoulders release.
+		var sniff := pow(maxf(0.0, sin(rig.phase)), 4.0) * sin(rig.phase * 6.0)
+		var jaw := Vector2(3 * sniff, 4 * sniff + 3 * absf(rig.paw.x))
+		var tail := Vector2(3 * cos(rig.phase), -6 * sin(rig.phase) - rig.body.turn * 10)
+		match state:
+			"crouch":
+				jaw += Vector2(-7, 10) * (1.0 - smoothstep(0.0, 0.38, timer))
+				tail.y -= 12
+			"lunge":
+				jaw = Vector2(14, 7 if bit else -3)
+				tail = Vector2(-9, -22)
+			"recover":
+				jaw.y += 12 * smoothstep(0.1, 0.45, timer)
+				tail.y += 7 * sin(timer * 7)
+		jaw += Vector2(-13, -9) * smoothstep(0.54, 0.8, flash) + Vector2(-3, 6) * calm_charge
+		rig.pose(jaw, tail, 7.5)
 		rig.set_flash(flash)
 		rig.set_ember(ember)
 	glow.position.x = dir * 40.0

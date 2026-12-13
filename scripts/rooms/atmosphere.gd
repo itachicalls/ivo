@@ -6,6 +6,7 @@ const CUT := preload("res://shaders/wings_of_stage.gdshader")
 const SHAFT := preload("res://shaders/skylight.gdshader")
 const AIR := preload("res://shaders/ground_air.gdshader")
 const FLECK := preload("res://shaders/airborne.gdshader")
+const Flex := preload("res://scripts/props/flex.gd")
 
 var g: float
 var depth: Parallax2D
@@ -247,31 +248,34 @@ static func cutout(ink: Color, detail: float, fade_foot: bool, x: float,
 	return paint
 
 func _orchard(x: float, tall: float, reverse: bool) -> void:
-	var tree := _flat(depth, Art.TREE_B if reverse else Art.TREE, Vector2(x, g + 45),
-			tall, "34203f", 0.69, 0.13, reverse)
-	tree.material.set_shader_parameter("flutter", 0.004)
+	var tree := Flex.sheet(load(Art.TREE_B if reverse else Art.TREE), 10, 8)
+	var sc := tall / tree.texture.get_height()
+	tree.scale = Vector2(-sc if reverse else sc, sc)
+	tree.position = Vector2(960.0 + (x - 960.0) * depth.scroll_scale.x, g + 45 - tall * 0.5)
+	tree.material = cutout(Color("34203f", 0.69), 0.13, true, x, false, 0.006)
+	tree.material.set_shader_parameter("foliage", true)
+	depth.add_child(tree)
 
 func _colonnade(columns: Array) -> void:
 	for i in columns.size():
 		_flat(depth, Art.PILLAR, Vector2(columns[i], g + 120), 1230 - i % 2 * 155,
 				"162a3a", 0.71, 0.17, i % 2 == 0)
 
-# An unmoving stem above a moving joint, so the pivot and swing stay exact.
+# Wind can bow the upper stem, but neither end can leave its anchor.
 func _sprig(x: float, y: float) -> void:
-	var stem := Sprite2D.new()
-	stem.texture = load(Art.VINE)
-	stem.flip_v = true
+	var tex: Texture2D = load(Art.VINE)
+	var width := 0.53 * 695.0 * tex.get_width() / tex.get_height()
+	var stem := Flex.stem(tex, Vector2(width, 695), Vector2(1, 0))
 	stem.position = Vector2(x, y - 345)
-	stem.scale = Vector2(0.53, 1.0) * (695.0 / stem.texture.get_height())
 	stem.modulate = Color(1.18, 1.14, 1.2)
 	stem.z_index = -1
 	add_child(stem)
-	var leaves := Sprite2D.new()
-	leaves.texture = load(Art.FG_LEAVES_A)
+	var leaves := Flex.sheet(load(Art.FG_LEAVES_A), 14, 8)
 	leaves.scale = Vector2.ONE * (360.0 / leaves.texture.get_height())
 	leaves.position = Vector2(x, y - 270)
 	leaves.z_index = -2
 	leaves.material = cutout(Color("1e1332", 0.97), 0.19, false, x, true, 0.012)
+	leaves.material.set_shader_parameter("foliage", true)
 	add_child(leaves)
 
 func _ray(source: Vector2, landing: Vector2, width: float, color: String, strength: float,

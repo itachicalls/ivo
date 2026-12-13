@@ -23,6 +23,8 @@ var charge := 0.0
 var held := 0.0
 var wide := 160.0
 var rope: Node2D
+var links: Array[Sprite2D] = []
+var flex := preload("res://scripts/props/flex.gd").new()
 var cage: Sprite2D
 var mirror: Sprite2D
 var mirror_mat: ShaderMaterial
@@ -44,12 +46,9 @@ func _ready() -> void:
 		for i in count:
 			var link := Sprite2D.new()
 			link.texture = link_tex
-			link.centered = false
-			var s := each / link_tex.get_height()
-			link.scale = Vector2(s, s)
-			link.offset = Vector2(-link_tex.get_width() * 0.5, 0)
-			link.position = Vector2(0, i * each)
+			link.scale.x = each / link_tex.get_height()
 			link.modulate = Color(0.72, 0.72, 0.8)
+			links.append(link)
 			rope.add_child(link)
 	cage = Sprite2D.new()
 	mirror = Sprite2D.new()
@@ -80,7 +79,6 @@ func _ready() -> void:
 	if ResourceLoader.exists(Art.COOKIE):
 		candle.texture = load(Art.COOKIE)
 		candle.texture_scale = 0.9
-	candle.position = Vector2(0, drop + tall * 0.66)
 	rope.add_child(candle)
 	glow = PointLight2D.new()
 	glow.color = Color("ffd98a")
@@ -101,7 +99,7 @@ func _ready() -> void:
 	col.one_way_collision = true
 	body.add_child(col)
 	add_child(body)
-	_place()
+	_place(0.0)
 
 ## Where the reflection lies, in the world: the middle of its top edge.
 func foot() -> Vector2:
@@ -145,10 +143,17 @@ func _process(delta: float) -> void:
 	else:
 		charge = maxf(0.0, charge - delta * 0.8)
 		angle = sin(t * TAU / period) * sway
-	_place()
+	_place(delta)
 
-func _place() -> void:
+func _place(delta: float) -> void:
+	# Keep the reflection and its platform locked to foot(). Only the brass
+	# and its candle settle when the beam arrests the chain.
+	var rate := (-angle - rope.rotation) / maxf(delta, 0.001)
+	flex.step(delta, -angle, rate, 0.48)
 	rope.rotation = -angle
+	flex.pose_chain(links, drop)
+	cage.rotation = clampf(flex.tilt, -0.045, 0.045)
+	candle.position = cage.position + Vector2(0, tall * 0.66).rotated(cage.rotation)
 	var at := foot()
 	var local := at - global_position
 	mirror.position = local

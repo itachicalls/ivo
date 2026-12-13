@@ -16,7 +16,10 @@ var dazzle := 0.0
 var flash := 0.0
 var folded := false
 var chain := 0
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
+var wing := Vector2.ZERO
+var claw := Vector2.ZERO
+var last_wind := ""
 var mat: ShaderMaterial
 var blade: Area2D
 var pose := 0.0
@@ -36,16 +39,8 @@ func _ready() -> void:
 	col.shape = shape
 	col.position = Vector2(0, -55)
 	add_child(col)
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.MANTIS):
-		sprite.texture = load(Art.MANTIS)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		sprite.centered = false
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.5, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/flash.gdshader")
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.MANTIS, TALL, PaintRig.Plate.Cut.MANTIS)
+	mat = sprite.mat
 	sprite.z_index = 8
 	sprite.position = Vector2(0, 6)
 	add_child(sprite)
@@ -111,11 +106,24 @@ func _fold(by_blow: bool = false) -> void:
 	if folded:
 		return
 	folded = true
+	# The wing closes first, the bell hangs a beat behind the falling mask.
+	var folded_wing := Vector4(-20, 58, 8, 13)
+	var folded_legs := Vector4(-5, 6, -26, -17)
+	if by_blow:
+		var tuck := create_tween().set_parallel()
+		tuck.tween_property(mat, "shader_parameter/upper", folded_wing, 0.36)
+		tuck.tween_property(mat, "shader_parameter/lower", folded_legs, 0.54)
+	else:
+		mat.set_shader_parameter("upper", folded_wing)
+		mat.set_shader_parameter("lower", folded_legs)
+	mat.set_shader_parameter("ember", Vector3.ZERO)
 	Game.set_flag("mantis_defeated")
 	collision_layer = 0
 	velocity = Vector2.ZERO
 	if not by_blow:
 		# It was folded before this visit: it only lies where it fell.
+		sprite.scale.x = toward
+		sprite.position.y = -54.0
 		sprite.rotation = 1.25 * -toward
 		sprite.modulate = Color(0.62, 0.7, 0.86)
 		return
@@ -130,6 +138,7 @@ func _fold(by_blow: bool = false) -> void:
 	var tw := create_tween()
 	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_property(sprite, "rotation", 1.25 * -toward, 0.7)
+	tw.parallel().tween_property(sprite, "position:y", -54.0, 0.7)
 	tw.parallel().tween_property(sprite, "modulate", Color(0.62, 0.7, 0.86), 0.7)
 
 func _physics_process(delta: float) -> void:
@@ -148,6 +157,8 @@ func _physics_process(delta: float) -> void:
 			sprite.scale.x = -absf(sprite.scale.y)
 			sprite.rotation = lerpf(0.28, -0.06, k)
 			sprite.position.y = 6.0 - 12.0 * sin(k * PI)
+			sprite.bend(Vector2(-18, 52) * (1.0 - k), Vector2(-8, 5) * sin(k * PI),
+				Vector2(0, -6) * k, Vector2(13, -14) * sin(k * PI))
 			mat.set_shader_parameter("ember", Vector3(0.15, 0.1, 0.24) * sin(k * PI))
 		return
 	timer -= delta
@@ -252,10 +263,52 @@ func _physics_process(delta: float) -> void:
 	pose = lerpf(pose, want_pose, 1.0 - exp(-11.0 * delta))
 	rise = lerpf(rise, want_rise, 1.0 - exp(-10.0 * delta))
 	sprite.rotation = pose
-	sprite.position.y = 6.0 - rise
-	sprite.scale.x = absf(sprite.scale.y) * toward
+	# Compress around the feet on a low guard. Moving the whole plate down
+	# would bury the foot tips, especially when the body leans back.
+	sprite.position.y = 4.0 - maxf(0.0, rise) - absf(sin(pose)) * 39.0
+	sprite.scale.y = 1.0 + minf(0.0, rise) / TALL
+	sprite.scale.x = sprite.facing(toward, delta)
+	_articulate(delta)
 	mat.set_shader_parameter("ember", ember)
 	move_and_slide()
+
+func _articulate(delta: float) -> void:
+	var walk := sprite.step(delta, absf(velocity.x), 51)
+	var fan := Vector2(6, 4) * sin(t * (4.8 if enraged() else 2.8))
+	var foot := Vector2(11 * walk.x, -maxf(0.0, walk.y) * 13)
+	var mask := Vector2(-18 * flash, 4 * cos(t * 2.2))
+	if state.begins_with("wind"):
+		last_wind = state
+		mask.y += dazzle * 36
+	match state:
+		"wind_lunge":
+			fan += Vector2(-24, 28)
+			foot = Vector2(-22, -29)
+		"lunge":
+			fan += Vector2(-30, 12)
+			foot = Vector2(39, -24)
+			mask.x += 18
+		"wind_spit":
+			fan += Vector2(20, -14)
+			mask += Vector2(-9, -13)
+		"wind_slam":
+			foot = Vector2(10, -34)
+			fan += Vector2(28, -5)
+		"slam":
+			fan += Vector2(-14, 23)
+			foot = Vector2(19, 8)
+		"recover":
+			var ring := exp(-7 * (0.95 - timer)) * sin(timer * 31)
+			fan.y += 18 * ring if last_wind == "wind_slam" else 8 * sin(timer * 11)
+			if last_wind == "wind_spit":
+				mask += Vector2(24, 6) * smoothstep(0.24, 0.53, timer)
+		"stagger":
+			fan = Vector2(-14 + 12 * sin(t * 23), 28)
+			foot = Vector2(-16, -10)
+	var ease := 1.0 - exp(-delta * (33 if state == "lunge" or state == "slam" else 12))
+	wing = wing.lerp(fan, ease)
+	claw = claw.lerp(foot, ease)
+	sprite.bend(wing, Vector2(-wing.x * 0.35, sin(t * 4) * 5 + rise * 0.24), mask, claw)
 
 func _ring() -> void:
 	AudioBed.play_at("bell", global_position)

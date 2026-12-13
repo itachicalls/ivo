@@ -19,8 +19,8 @@ var flash := 0.0
 var cool := 0.0
 var carry := 0.0
 var t := 0.0
-var fit := 1.0
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
+var reach := 0.0
 var mat: ShaderMaterial
 var ember: PointLight2D
 
@@ -42,17 +42,9 @@ func _ready() -> void:
 	col.shape = shape
 	col.position = Vector2(0, -44)
 	add_child(col)
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.BORROWER):
-		sprite.texture = load(Art.BORROWER)
-		fit = TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(fit, fit)
-		sprite.centered = false
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.5, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/hem.gdshader")
-	mat.set_shader_parameter("hem", 0.6)
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.BORROWER, TALL, PaintRig.Plate.Cut.COAT, Vector2(0.48, 0.87))
+	mat = sprite.mat
+	mat.set_shader_parameter("hand", Vector4(0.5, 0.58, 0.15, 0.19))
 	sprite.modulate = Color(0.92, 0.9, 1.0)
 	add_child(sprite)
 	ember = PointLight2D.new()
@@ -93,6 +85,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Game.fell()
 		AudioBed.play_at("shatter", global_position, -3.0, 1.3)
 		Fx.shards(get_parent(), hit_center(), 8, Color(0.95, 0.9, 0.75))
+		sprite.shed(self, Vector2(0, -17), -dir * 0.17, Vector2(0.35, 1.05), 0.34)
 		queue_free()
 	else:
 		AudioBed.play_at("wick_hurt", global_position, -2.0, 1.4)
@@ -166,13 +159,18 @@ func _physics_process(delta: float) -> void:
 	var pace := clampf(absf(velocity.x) / 250.0, 0.0, 1.0)
 	if absf(velocity.x) > 8.0:
 		dir = signf(velocity.x)
-	if sprite:
-		sprite.scale = Vector2(fit * dir, fit * (1.0 + sin(t * (3.0 + pace * 9.0)) * 0.03))
-		sprite.position.y = -absf(sin(t * (4.0 + pace * 8.0))) * (2.0 + pace * 9.0)
-		sprite.rotation = lerpf(sprite.rotation, 0.12 * dir * pace, 0.2)
+	var skip := sprite.step(delta, absf(velocity.x), 30.0)
+	var clutch := smoothstep(2.7, 3.2, carry)
+	reach = lerpf(reach, 1.0 if state == "reach" else 0.0, 1.0 - exp(-16 * delta))
+	var hand := Vector2(6 * reach + 3 * skip.x, -8 * reach - 5 * clutch)
+	hand.x += PaintRig.Plate.nip(self) * 5
+	var chin := Vector2(3 * reach - 4 * clutch - 5 * flash, 1.4 * sin(t * 2.9) + 3 * calm_charge)
+	sprite.bend(chin, hand, Vector2(2 * skip.x, -2 * absf(skip.y)), Vector2(-2 * skip.x, 0))
+	sprite.scale.x = sprite.facing(dir, delta, 0.17)
+	sprite.position.y = -skip.y * skip.y * (2 + 6 * pace)
+	sprite.rotation = lerpf(sprite.rotation, dir * (0.1 * pace + 0.14 * reach - 0.25 * flash - 0.16 * clutch), 1.0 - exp(-16 * delta))
+	ember.position = sprite.transform * (Vector2(4, -42) + hand)
 	if mat:
-		mat.set_shader_parameter("sway", t * (1.4 + pace * 5.0))
-		mat.set_shader_parameter("stride", sin(t * (6.0 + pace * 8.0)) * (0.2 + pace))
 		mat.set_shader_parameter("flash", flash)
 		mat.set_shader_parameter("ember", Vector3(0.3, 0.2, 0.05) if calmed or carry > 0.0 else Vector3.ZERO)
 	ember.energy = lerpf(ember.energy, 0.9 if carry > 0.0 else (0.35 if calmed else 0.0), 0.12)

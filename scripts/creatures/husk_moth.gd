@@ -19,7 +19,7 @@ var t := 0.0
 var open := 0.0
 var vel := Vector2.ZERO
 var dart_to := Vector2.ZERO
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
 var mat: ShaderMaterial
 var glow: PointLight2D
 
@@ -32,17 +32,8 @@ func _ready() -> void:
 	home = position
 	t = position.x * 0.013
 	z_index = 9
-	sprite = Sprite2D.new()
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/wings.gdshader")
-	if ResourceLoader.exists(Art.HUSK):
-		sprite.texture = load(Art.HUSK)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		mat.set_shader_parameter("aspect", float(sprite.texture.get_width()) / float(sprite.texture.get_height()))
-	mat.set_shader_parameter("body", 0.13)
-	mat.set_shader_parameter("reach", 0.95)
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.HUSK, TALL, PaintRig.Plate.Cut.WINGS, Vector2(0.5, 0.5))
+	mat = sprite.mat
 	add_child(sprite)
 	glow = PointLight2D.new()
 	glow.color = Color("c59bff")
@@ -97,6 +88,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Fx.shards(get_parent(), global_position, 7, Color(1.2, 0.9, 1.6), 260.0)
 		Fx.burst(get_parent(), global_position, 170.0, Color(1.4, 1.0, 1.8))
 		SaveGame.write_save()
+		sprite.shed(self, Vector2(5, -42), 0.7, Vector2(0.18, 1.1), 0.42)
 		queue_free()
 
 func _wake() -> void:
@@ -194,7 +186,24 @@ func _process(delta: float) -> void:
 		position += vel * delta
 	open = lerpf(open, want_open, 1.0 - exp(-7.0 * delta))
 	# Shut, the wings are drawn down along the body; open, they beat.
-	mat.set_shader_parameter("flap", lerpf(-1.25, flap, open))
+	var angle := lerpf(-1.19 + 0.036 * sin(t * 2.7), flap * 0.93, open)
+	var bank := clampf(vel.x * 0.0007, -0.17, 0.17)
+	var nip := PaintRig.Plate.nip(self)
+	var tuck := 0.0
+	if state == "aim":
+		var coil := smoothstep(0, 0.35, 0.4 - timer)
+		angle += 0.45 * coil
+		tuck = coil * 0.11
+	elif state == "dart":
+		angle = 1.06
+		tuck = -0.13
+	elif state == "recoil":
+		bank += sin(t * 19.0) * timer * 0.28
+	if held > 0.0 and state == "seek":
+		angle *= 1.0 - calm_charge * 0.62
+	sprite.beat(delta, angle + nip * 0.45, bank, 7, Vector2(-bank * 16, tuck * 44), 56)
+	sprite.scale.y = 1.0 - tuck + nip * 0.08
+	sprite.position.y = open * (sin(t * 26.0 - 0.5) * 1.7 if state == "seek" else 0.0)
 	mat.set_shader_parameter("flash", flash)
 	mat.set_shader_parameter("ember", ember)
 	sprite.modulate = Color(0.6, 0.56, 0.72).lerp(Color(1.15, 1.1, 1.2) if not calmed else Color(1.5, 1.3, 0.9), open)

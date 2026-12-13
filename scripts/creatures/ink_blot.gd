@@ -42,7 +42,7 @@ func _ready() -> void:
 	rig.z_index = 8
 	add_child(rig)
 	if ResourceLoader.exists(Art.INK_BLOT):
-		rig.build(load(Art.INK_BLOT), TALL, 0.28, 0.5)
+		rig.build(Art.INK_BLOT, TALL, PaintRig.Plate.Cut.INK)
 	glow = PointLight2D.new()
 	glow.color = Color("e07030")
 	glow.energy = 0.18
@@ -87,6 +87,8 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Fx.shards(get_parent(), hit_center(), 12, Color(0.85, 0.35, 0.2))
 		Fx.burst(get_parent(), hit_center(), 180.0, Color(1.4, 0.55, 0.25))
 		SaveGame.write_save()
+		if rig.body:
+			rig.body.shed(self, Vector2(-dir * 9, 0), 0.0, Vector2(1.34, 0.08), 0.42)
 		queue_free()
 	else:
 		AudioBed.play_at("wick_hurt", global_position, 1.0, 0.9)
@@ -178,9 +180,23 @@ func _physics_process(delta: float) -> void:
 			glow.color = Color("e07030")
 	if rig and rig.body:
 		squash = lerpf(squash, want, 0.2)
-		var sx := dir * (2.0 - squash) if absf(squash - 1.0) > 0.02 else dir
-		rig.scale = Vector2(sx, squash)
-		rig.animate(delta, absf(velocity.x), mood)
+		rig.animate(delta, absf(velocity.x), mood, 38.0, dir, squash)
+		# The wet brush drags behind the nib, then washes past on the stop.
+		var brush := Vector2(6 * cos(rig.phase), 7 * sin(rig.phase - 1.2))
+		var nib := Vector2(-flash * 12.0, sin(rig.phase) * 3.0 + calm_charge * 4.0)
+		match state:
+			"crouch":
+				var gather := smoothstep(0, 0.28, 0.32 - timer)
+				nib += Vector2(-9, 7) * gather
+				brush += Vector2(8, -13) * gather
+			"lunge":
+				nib += Vector2(17, 5) * smoothstep(0, 0.08, timer)
+				brush = Vector2(-15, -6 + timer * 22)
+			"recover":
+				brush += Vector2(13, -12) * sin(timer * 9)
+				nib.y += timer * 13
+		brush.x += rig.body.turn * 16
+		rig.pose(nib, brush, 9)
 		rig.set_flash(flash)
 		rig.set_ember(ember)
 	glow.position.x = dir * 22.0

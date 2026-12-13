@@ -1628,8 +1628,7 @@ func _tour_finale() -> void:
 	hud._set_paused(true)
 	await get_tree().create_timer(0.3).timeout
 	await _snap("pause")
-	hud._activate(8)
-	hud._refresh_menu()
+	hud.pause_layer._activate("pages", 0)
 	await get_tree().create_timer(0.3).timeout
 	await _snap("pages")
 	hud._set_paused(false)
@@ -1771,6 +1770,15 @@ func _tour(phone: bool) -> void:
 	for arg in args:
 		if arg.begins_with("--room="):
 			only = arg.substr(7)
+	if only == "menus":
+		var menus := preload("res://tools/menu_tour.gd").new()
+		tour_failures += await menus.run(self, phone)
+		SaveGame.wipe()
+		return
+	if only == "motion":
+		await _motion_strip()
+		SaveGame.wipe()
+		return
 	if only in ["birth", "cinema"]:
 		var reel := preload("res://tools/cinema_tour.gd").new()
 		await reel.run(self, only, phone)
@@ -1959,7 +1967,7 @@ func _phone_runes() -> void:
 	await get_tree().create_timer(0.3).timeout
 	var held_breath := get_tree().paused
 	await _snap("phone_pause")
-	var resume_at := hud.menu_rows[0].get_global_rect().get_center()
+	var resume_at := hud.pause_layer.leaf.rows[0].get_global_rect().get_center()
 	_touch_hud(resume_at, true, 3)
 	await get_tree().create_timer(0.1).timeout
 	_touch_hud(resume_at, false, 3)
@@ -1969,6 +1977,57 @@ func _phone_runes() -> void:
 	print("TOUCH_RUNES leap=%s lantern_kept=%s stick=%s released=%s pause=%s resume=%s" % [leapt, kept, walked, let_go, held_breath, resumed])
 	if not (leapt and kept and walked and let_go and held_breath and resumed):
 		tour_failures += 1
+
+func _motion_strip() -> void:
+	# Follow the real controller at a fixed scale for side-by-side foot,
+	# cloth and wick checks. No teleports between the sampled poses.
+	Game.flags.met_maren = true
+	_go("conservatory", "default")
+	speech.hush()
+	player.global_position = Vector2(3120, current.ground_y - 2)
+	var camera := player.get_node("Camera") as GameCamera
+	camera.set_physics_process(false)
+	camera.position_smoothing_enabled = false
+	camera.position = Vector2(0, -98)
+	camera.zoom = Vector2.ONE * 3.05
+	hud.hide()
+	await get_tree().create_timer(0.6).timeout
+	var reel := "--reel" in OS.get_cmdline_user_args()
+	if reel:
+		DisplayServer.window_set_size(Vector2i(640, 360))
+		await get_tree().process_frame
+	var frames := [0, 10, 19, 27, 32, 36, 41, 44, 47, 52, 60, 70, 80, 85, 89, 94, 102, 108, 113, 120,
+		125, 127, 129, 132, 135, 137, 139, 142, 146, 148, 152, 160]
+	for tick in 164:
+		match tick:
+			5: Input.action_press("move_right", 0.45)
+			23: Input.action_press("move_right")
+			42:
+				Input.action_release("move_right")
+				Input.action_press("move_left")
+			55: Input.action_press("jump")
+			69:
+				Input.action_release("jump")
+				Input.action_release("move_left")
+			92: Input.action_press("lantern")
+			105: Input.action_press("move_right")
+			109: Input.action_release("move_right")
+			110: Input.action_release("lantern")
+			124, 134, 144: Input.action_press("strike")
+			125, 135, 145: Input.action_release("strike")
+		await get_tree().process_frame
+		if reel:
+			await _snap("reel_%03d" % tick)
+		elif tick in frames:
+			await _snap("motion_%03d" % tick)
+		if player.beaming:
+			var aligned := player.beam.global_transform.x.x * player.facing > 0.0
+			if not aligned or player.beam.global_position.distance_to(player.lantern_point()) > 0.1:
+				push_error("The stream left the wick or pointed backwards.")
+				tour_failures += 1
+	if not player.is_on_floor() or player.open_light > 0.05 or player.strike_step != 2:
+		tour_failures += 1
+	print("MOTION frames=", 164 if reel else frames.size(), " failures=", tour_failures)
 
 func _action_strip() -> void:
 	_go("descent", "default")

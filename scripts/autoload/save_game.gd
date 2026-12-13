@@ -1,7 +1,7 @@
 extends Node
 
 const PATH := "user://somna_save.json"
-const TEST_PATH := "user://somna_test_save.json"
+const TEST_PATH := "user://somna_test_save_%d.json"
 const SETTINGS := "user://somna_settings.json"
 
 # The file in use. The self-checks (--simulate, --tour, --play) write and
@@ -30,7 +30,8 @@ func testing() -> bool:
 
 func _ready() -> void:
 	if testing():
-		path = TEST_PATH
+		# Separate concurrent render reviews from one another and from the player.
+		path = TEST_PATH % OS.get_process_id()
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return
@@ -117,6 +118,12 @@ func load_settings() -> void:
 	Game.shake_enabled = bool(data.get("shake", Game.shake_enabled))
 	Game.music_enabled = bool(data.get("music", Game.music_enabled))
 	Game.force_touch = bool(data.get("touch", Game.force_touch))
+	var levels: Variant = data.get("levels")
+	if levels is Dictionary:
+		for channel: String in Game.levels:
+			var level: Variant = levels.get(channel)
+			if level is float or level is int:
+				Game.levels[channel] = clampi(roundi(float(level)), 0, 100)
 	var seen: Variant = data.get("endings", [])
 	if typeof(seen) == TYPE_ARRAY:
 		endings.clear()
@@ -125,18 +132,19 @@ func load_settings() -> void:
 				endings.append(str(which))
 
 func save_settings() -> void:
+	AudioBed.apply_music()
 	if testing():
 		return
 	var data := {
 		"shake": Game.shake_enabled,
 		"music": Game.music_enabled,
+		"levels": Game.levels,
 		"touch": Game.force_touch,
 		"endings": endings,
 	}
 	var file := FileAccess.open(SETTINGS, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data))
-	AudioBed.apply_music()
 
 func wipe() -> void:
 	Game.health = Game.health_max

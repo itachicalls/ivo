@@ -22,7 +22,7 @@ var t := 0.0
 var vel := Vector2.ZERO
 var aim := Vector2.ZERO
 var floor_y := 0.0
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
 var mat: ShaderMaterial
 var glow: PointLight2D
 
@@ -35,17 +35,8 @@ func _ready() -> void:
 	home = position
 	t = position.x * 0.011
 	z_index = 9
-	sprite = Sprite2D.new()
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/wings.gdshader")
-	if ResourceLoader.exists(Art.GULL):
-		sprite.texture = load(Art.GULL)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		mat.set_shader_parameter("aspect", float(sprite.texture.get_width()) / float(sprite.texture.get_height()))
-	mat.set_shader_parameter("body", 0.16)
-	mat.set_shader_parameter("reach", 0.7)
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.GULL, TALL, PaintRig.Plate.Cut.WINGS, Vector2(0.5, 0.5))
+	mat = sprite.mat
 	add_child(sprite)
 	glow = PointLight2D.new()
 	glow.color = Color("8fe6d8")
@@ -96,6 +87,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Fx.burst(get_parent(), global_position, 250.0, Color(1.0, 1.6, 1.5))
 		Fx.moths(get_parent(), global_position, 3, Color(0.9, 1.3, 1.3))
 		SaveGame.write_save()
+		sprite.shed(self, Vector2(vel.x * 0.035, 55), -sprite.rotation * 1.6, Vector2(1.12, 0.25), 0.41)
 		queue_free()
 		return
 	AudioBed.play_at("gull_cry", global_position, 0.0, 1.25)
@@ -214,7 +206,31 @@ func _physics_process(delta: float) -> void:
 			glow.color = Color("ffd98a")
 	position += vel * delta
 	sprite.rotation = lerp_angle(sprite.rotation, tilt, 1.0 - exp(-10.0 * delta))
-	mat.set_shader_parameter("flap", flap)
+	var bank := tilt * 0.56 + flash * 0.28
+	var angle := 0.62 * flap
+	var tail := Vector2(-bank * 38, -vel.y * 0.014)
+	var high := 1.0
+	match state:
+		"mark":
+			# Brake spread wide, then draw the primaries up for the stoop.
+			var load_up := smoothstep(0.0, 0.45, 0.62 - timer)
+			angle = angle * (1.0 - load_up) - 0.25 * load_up
+			high -= 0.14 * load_up
+		"dive":
+			angle = 0.99
+			high += 0.1
+		"landed":
+			var brace := smoothstep(0.75, 1.0, timer)
+			high = 0.78 - brace * 0.14
+			angle = -0.50 + 0.055 * sin(t * 5) - brace * 0.18
+			tail.y = -5
+		"rise":
+			angle *= 1.25
+		"circle":
+			angle *= 0.72 + 0.28 * sin(t * 1.8)
+	sprite.beat(delta, angle + 0.36 * PaintRig.Plate.nip(self), bank, 19, tail, 29)
+	sprite.scale.y = lerpf(sprite.scale.y, high, 1.0 - exp(-24 * delta))
+	sprite.position.y = 46.0 - sprite.scale.y * 56.0 if state == "landed" else 0.0
 	mat.set_shader_parameter("flash", flash)
 	mat.set_shader_parameter("ember", ember)
 	glow.energy = lerpf(glow.energy, 0.7 if state == "mark" or state == "dive" else 0.3, 0.12)

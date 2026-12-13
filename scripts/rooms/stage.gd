@@ -5,6 +5,7 @@ const TILE_W := 1280.0
 const TILE_H := 720.0
 const CAP_INSET := 430.0
 const Atmosphere := preload("res://scripts/rooms/atmosphere.gd")
+const Flex := preload("res://scripts/props/flex.gd")
 
 var room_id := ""
 var room_size := Vector2(3200, 1280)
@@ -191,8 +192,7 @@ func tree(x: float, height: float = 720.0, flip: bool = false, glow: float = 0.5
 	if kind % 3 == 2:
 		height *= 0.82
 	var sc := height / tex.get_height()
-	var sprite := Sprite2D.new()
-	sprite.texture = tex
+	var sprite := Flex.sheet(tex, 16, 14)
 	sprite.scale = Vector2(-sc if flip else sc, sc)
 	sprite.position = Vector2(x, y + 30.0 - height * 0.5)
 	sprite.z_index = -3
@@ -229,13 +229,13 @@ func _fg(layer: Node, path: String, at: Vector2, height: float, from_bottom: boo
 		return
 	var tex: Texture2D = load(path)
 	var sc := height / tex.get_height()
-	var sprite := Sprite2D.new()
-	sprite.texture = tex
+	var sprite := Flex.sheet(tex, 14, 8)
 	sprite.scale = Vector2(sc, sc)
 	sprite.position = Vector2(at.x, at.y - height * 0.5 if from_bottom else at.y + height * 0.5)
 	var iron := path == Art.FG_CHAIN_A or path == Art.FG_CHAIN_B
 	var shade := Color("100d21", 0.94) if iron else Color("180e26", 0.93)
 	sprite.material = Atmosphere.cutout(shade, 0.024, false, at.x, not from_bottom, 0.006 if iron else 0.024)
+	sprite.material.set_shader_parameter("foliage", true)
 	layer.add_child(sprite)
 
 func fireflies(tint: Color = Color(1.7, 1.35, 0.7, 0.9), density: float = 1.0, middle: float = -1.0, reach: float = 430.0) -> void:
@@ -355,8 +355,7 @@ func _tufts(x0: float, x1: float, y: float) -> void:
 	while x < x1 - 60.0:
 		var path := Art.TUFT % rng.randi_range(0, 5)
 		if ResourceLoader.exists(path):
-			var sprite := Sprite2D.new()
-			sprite.texture = load(path)
+			var sprite := Flex.sheet(load(path), 10, 4)
 			var sc := rng.randf_range(0.62, 0.95)
 			sprite.scale = Vector2(sc * (-1.0 if rng.randf() < 0.5 else 1.0), sc)
 			sprite.position = Vector2(x, y + 20.0 - 38.0 * sc)

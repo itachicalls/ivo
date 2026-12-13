@@ -47,6 +47,15 @@ def sheet(prefix: str, out: str, cols: int = 2, cell_w: int = 760) -> None:
 
 if __name__ == "__main__":
     tag = sys.argv[1] if len(sys.argv) > 1 else "r1"
+    if tag == "--motion":
+        sheet("motion_", "_motion.jpg", 4, 390)
+        frames = []
+        for i in range(164):
+            with Image.open(SHOTS / f"reel_{i:03}.png") as image:
+                frames.append(image.convert("RGB"))
+        frames[0].save(SHOTS / "ivo_motion.webp", save_all=True, append_images=frames[1:],
+                       duration=[33, 34, 33] * 54 + [33, 34], loop=0, quality=90, method=3)
+        sys.exit()
     if tag == "--landscapes":
         landscapes("place_")
         landscapes("phone_place_")

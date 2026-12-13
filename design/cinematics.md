@@ -36,7 +36,7 @@ Check actual rendered shots as well as simulation. Exercise ordinary and interru
 - **Continuity:** `PLAY_OK` covers the Orchard outward and home, including the Pear puzzle and the first flower. `BOOK_OK` continues through all 15 rooms to Tended via the actual doors and progression checks. It uses invulnerability, velocity assists over selected gaps, lantern and guard refills and panel skips. Spoken and Shared were staged separately, not reached by two additional full runs.
 - **Touch:** `--tour --phone --room=title`, `--room=runes` and `--room=conservatory` exercise the visible title, prologue skip and first conversation, leap, held lantern, thumb movement, release, pause/resume and world listening. The test uses the displayed stick and Resume positions. Failed checks return a nonzero status. Phone layout is a 1024×480 desktop window, not native hardware.
 
-Run one command at a time from the project root: they share the disposable test save. Expect `SIM_OK`, `PLAY_OK` followed by `BOOK_OK`, and `CINEMA_OK` for each reel. The frame caps are watchdogs, not pass criteria.
+Run from the project root. Test saves are isolated by process ID. Do not run two captures with the same output prefix concurrently. Expect `SIM_OK`, `PLAY_OK` followed by `BOOK_OK`, and `CINEMA_OK` for each reel. The frame caps are watchdogs, not pass criteria.
 
 ```powershell
 Godot_v4.7-stable_win64_console.exe --headless --path . --fixed-fps 60 --quit-after 35000 -- --simulate
@@ -63,5 +63,21 @@ python3.14 tools/sheet.py --landscapes
 ```
 
 Inspect `tour_shots/_place_atlas.jpg` and `_phone_place_atlas.jpg`, then open the matching `place_<room>_<index>.png` or `phone_place_<room>_<index>.png` to judge edges, light and legibility. Use clean captures: the sheet tool reads all matching PNGs on disk.
+
+### Motion and interface review
+
+Keep the player's authored pendulum and turn in `flip/hand` for light tests. The visible wrist, beam, moths and lighting follow the flame instead. Sample real inputs, including a reversal while holding X. Check the chain against the sleeve, the contact foot against the floor, and the lead into each of the three arcs. Both motion tours use **30 fps** for their input marks. The second writes a continuous take for the WebP preview.
+
+```powershell
+Godot_v4.7-stable_win64_console.exe --path . --fixed-fps 30 --disable-vsync -- --tour --room=motion
+Godot_v4.7-stable_win64_console.exe --path . --fixed-fps 30 --disable-vsync -- --tour --room=motion --reel
+python3.14 tools/sheet.py --motion
+Godot_v4.7-stable_win64_console.exe --path . --fixed-fps 60 --disable-vsync --resolution 640x360 res://tools/enemy_review.tscn -- --tour
+Godot_v4.7-stable_win64_console.exe --path . --fixed-fps 30 --disable-vsync res://tools/flex_qa.tscn -- --tour
+Godot_v4.7-stable_win64_console.exe --path . --fixed-fps 30 --disable-vsync -- --tour --room=menus
+Godot_v4.7-stable_win64_console.exe --path . --fixed-fps 30 --disable-vsync -- --tour --room=menus --phone
+```
+
+Inspect `tour_shots/ivo_motion.webp`, `_motion.jpg`, `enemy_pose_*.png`, and `flex_motion.png`. The creature review stages encounters, including nonlethal resolutions; the flex fixture checks the painted suspension against the original gameplay endpoints. Check `ui_*.png` and `touch_ui_*.png` for safe-area spacing. The menu review cancels a restart, resumes a test checkpoint, checks the mixer, spends a thread, turns to an undiscovered page and resumes. It injects input events, not physical hardware. Test mode never saves preferences to the player's settings.
 
 **Open release gates:** play the full routes without assists, listen at normal speed on headphones and small speakers, test a physical controller and representative phones (safe areas, suspend/resume, frame times and thermals). Ask fresh players what they noticed at the first return and what they thought the last image meant before offering any interpretation. Fixed-step renders on a desktop GPU are not a mobile performance measurement.

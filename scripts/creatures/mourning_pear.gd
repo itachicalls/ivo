@@ -14,7 +14,7 @@ var live := 0.0
 var side := 1
 var root: Sprite2D
 var opened := false
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
 var light: PointLight2D
 var seen := 0
 var shudder := 0.0
@@ -22,7 +22,8 @@ var birth_light := 0.0
 var glass_timer := 3.0
 var brood_timer := 2.0
 var t := 0.0
-var sc := 1.0
+var heart := 0.0
+var unfurl := 0.0
 var sweep_col: CollisionShape2D
 
 ## She fills the room. Once she has opened, the heart stops hearing her.
@@ -34,15 +35,8 @@ var asleep: bool:
 func _ready() -> void:
 	add_to_group("foe")
 	z_index = 3
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.PEAR):
-		var tex: Texture2D = load(Art.PEAR)
-		sprite.texture = tex
-		sc = TALL / tex.get_height()
-		sprite.scale = Vector2(sc, sc)
-		sprite.centered = false
-		sprite.offset = Vector2(-tex.get_width() * 0.5, -tex.get_height())
-		sprite.position = Vector2(0, 26)
+	sprite = PaintRig.Plate.new(Art.PEAR, TALL, PaintRig.Plate.Cut.PEAR)
+	sprite.position = Vector2(0, 26)
 	add_child(sprite)
 	light = PointLight2D.new()
 	light.color = Color("ff9a45")
@@ -108,9 +102,19 @@ func _process(delta: float) -> void:
 	shudder = maxf(0.0, shudder - delta * 1.4)
 	var player := get_tree().get_first_node_in_group("player") as Ivo
 	if sprite and sprite.texture:
-		var hurry := 2.2 + float(seen) * 1.3
-		var beat := 1.0 + sin(t * hurry) * (0.014 + 0.008 * float(seen)) + shudder * sin(t * 46.0) * 0.03
-		sprite.scale = Vector2(sc * beat, sc * (2.0 - beat))
+		if opened:
+			unfurl = minf(1, unfurl + delta * 0.68)
+		heart += delta * lerpf(2.2 + float(seen) * 1.3, 1.3, unfurl)
+		var beat := sin(heart) + 0.27 * sin(2 * heart - 0.7)
+		var draw := (1.0 - smoothstep(0, 0.55, telegraph)) if telegraph > 0 and not opened else 0.0
+		var snap := smoothstep(0, 0.4, live) if not opened else 0.0
+		var recoil := 24 * snap - 16 * draw
+		var stem := Vector2(side * recoil + 7 * sin(heart - 0.8), 6 * beat + 21 * unfurl)
+		var heart_width := beat * (26 + seen * 9) + shudder * sin(t * 46) * 56
+		var spread := 15 * unfurl + birth_light * 8
+		sprite.bend(stem, Vector2(heart_width + 32 * unfurl, -heart_width * 0.75),
+			Vector2(-spread - (recoil if side < 0 else 0), -7 * draw),
+			Vector2(spread + (recoil if side > 0 else 0), -7 * draw))
 		var lean := 0.0
 		if player and not opened:
 			lean = clampf((player.global_position.x - global_position.x) * 0.00006, -0.05, 0.05)

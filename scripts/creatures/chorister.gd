@@ -23,7 +23,10 @@ var want_lean := 0.0
 var swell := 0.0
 var ember := Vector3.ZERO
 var gust_way := 1.0
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
+var tuck := 0.0
+var release := 0.0
+var mantle := Vector2.ZERO
 var mat: ShaderMaterial
 var light: PointLight2D
 var wind_fx: CPUParticles2D
@@ -32,16 +35,8 @@ var gulls: Array[MaskGull] = []
 func _ready() -> void:
 	add_to_group("foe")
 	z_index = 3
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.CHORISTER):
-		sprite.texture = load(Art.CHORISTER)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		sprite.centered = false
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.42, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = preload("res://shaders/chorister.gdshader")
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.CHORISTER, TALL, PaintRig.Plate.Cut.CHOIR, Vector2(0.42, 1))
+	mat = sprite.mat
 	add_child(sprite)
 	light = PointLight2D.new()
 	light.color = Color("ff9a6a")
@@ -104,6 +99,7 @@ func _fold(at_once: bool) -> void:
 		if is_instance_valid(gull):
 			gull.soothe()
 	if at_once:
+		tuck = 1.0
 		sprite.modulate = Color(0.7, 0.72, 0.9)
 		light.energy = 0.25
 	else:
@@ -198,14 +194,36 @@ func _process(delta: float) -> void:
 	_pose(delta)
 
 func _pose(delta: float) -> void:
+	if sung:
+		tuck = minf(1.0, tuck + delta * 0.67)
+	release = maxf(0.0, release - delta * 2.8)
+	var breath := sin(t * 1.6) * (1.0 - tuck * 0.7)
+	var beak := Vector2(4 * breath, 6 * sin(t * 2.7))
+	var wing := Vector2(-4, 7) * breath
+	match state:
+		"wind_gust":
+			wing = Vector2(-37, -38) * smoothstep(0, 0.76, 0.95 - timer)
+		"gust":
+			wing = Vector2(-25, -8) + Vector2(17, 36) * sin(t * 12)
+		"wind_shards":
+			beak = Vector2(-12, -19) * smoothstep(0, 0.72, 0.85 - timer)
+		"wind_call":
+			beak = Vector2(4, -31)
+			wing = Vector2(-27, 9)
+		"folded":
+			beak = Vector2(-32, 47) * smoothstep(0, 1, tuck)
+			wing = Vector2(16, 13) * tuck
+	beak += Vector2(22 * release - 15 * swell, 13 * release + 8 * swell * sin(t * 36))
+	mantle = mantle.lerp(wing, 1.0 - exp(-14 * delta))
+	var chimes := Vector2(10 * sin(t * 3.6) - 24 * lean * face, 9 * breath + 18 * release)
+	sprite.bend(beak, Vector2(-mantle.x, -mantle.y) * 0.5, chimes, mantle)
 	lean = lerpf(lean, want_lean, 1.0 - exp(-7.0 * delta))
-	var breath := 1.0 + sin(t * 1.6) * 0.012 + swell * sin(t * 40.0) * 0.02
-	var sy := absf(sprite.scale.y)
-	sprite.scale = Vector2(sy * face * (2.0 - breath), sy)
-	sprite.rotation = lean
+	sprite.scale.x = sprite.facing(face, delta, 0.13) * (1 - breath * 0.012)
+	sprite.rotation = lean * 0.75
 	mat.set_shader_parameter("ember", ember + Vector3(0.5, 0.15, 0.1) * swell)
 
 func _sing_shards(keeper: Ivo) -> void:
+	release = 1.0
 	var from := breast()
 	var aim := keeper.global_position + Vector2(0, -80) - from
 	var count := 3 + darkened
@@ -218,6 +236,7 @@ func _sing_shards(keeper: Ivo) -> void:
 		shot.velocity = way.normalized() * (400.0 + float(darkened) * 40.0)
 
 func _call_gull() -> void:
+	release = 1.0
 	var gull := MaskGull.new()
 	gull.position = position + Vector2(-face * 200.0, -120.0)
 	get_parent().add_child(gull)

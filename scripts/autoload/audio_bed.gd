@@ -326,7 +326,17 @@ func hush(seconds: float) -> void:
 	quiet = maxf(quiet, seconds)
 
 func apply_music() -> void:
-	AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), not Game.music_enabled)
+	# The listener's level and the director's ducking are independent gains.
+	for channel: String in ["Music", "Air", "Sfx", "Ui"]:
+		var level := int(Game.levels["Sfx" if channel == "Ui" else channel])
+		var bus := AudioServer.get_bus_index(channel)
+		var dip := 0.0
+		if channel == "Music":
+			dip = -62.0 * mix_depth * mix_depth
+		elif channel == "Air":
+			dip = -64.0 * pow(mix_depth, 4.0)
+		AudioServer.set_bus_mute(bus, level <= 0 or (channel == "Music" and not Game.music_enabled))
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.001, level * 0.01)) + dip)
 
 func _process(delta: float) -> void:
 	var paused := get_tree().paused
@@ -336,8 +346,7 @@ func _process(delta: float) -> void:
 	if mix_depth != depth:
 		mix_depth = move_toward(mix_depth, depth, delta * (1.12 if depth > mix_depth else 0.58))
 		# Apply to both halves of a crossfade. Keep isolated Foley and UI audible.
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), -62.0 * mix_depth * mix_depth)
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Air"), -64.0 * pow(mix_depth, 4.0))
+		apply_music()
 	quiet = maxf(0.0, quiet - delta)
 	var duck := 0.0
 	if Game.talking:

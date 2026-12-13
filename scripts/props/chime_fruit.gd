@@ -10,6 +10,9 @@ var ang_vel := 0.0
 var ripe := 1.0
 var t := 0.0
 var pivot: Node2D
+const Flex := preload("res://scripts/props/flex.gd")
+var flex := Flex.new()
+var vine: MeshInstance2D
 var fruit: Sprite2D
 var light: PointLight2D
 var glass: ShaderMaterial
@@ -22,16 +25,11 @@ func _ready() -> void:
 	pivot = Node2D.new()
 	add_child(pivot)
 	if ResourceLoader.exists(Art.VINE):
-		var vine := Sprite2D.new()
-		vine.texture = load(Art.VINE)
-		vine.centered = false
 		# The painting trails off into single pixels below its last knot.
 		# End that knot inside the glass without moving the hittable fruit.
-		var tex := vine.texture.get_size()
-		vine.region_enabled = true
-		vine.region_rect = Rect2(0, 0, tex.x, tex.y * 0.765)
-		vine.scale = Vector2(stem * 0.76 / tex.y, (stem + 11.0) / vine.region_rect.size.y)
-		vine.position.x = -tex.x * vine.scale.x * 0.5
+		var tex: Texture2D = load(Art.VINE)
+		var width := tex.get_width() * stem * 0.76 / tex.get_height()
+		vine = Flex.stem(tex, Vector2(width, stem + 11.0), Vector2(0, 0.765))
 		vine.modulate = Color(1.12, 1.08, 1.15)
 		pivot.add_child(vine)
 	fruit = Sprite2D.new()
@@ -77,6 +75,10 @@ func _process(delta: float) -> void:
 	ang_vel += (-angle * 22.0 - ang_vel * 1.6) * delta
 	angle = clampf(angle + ang_vel * delta, -1.1, 1.1)
 	pivot.rotation = angle + sin(t * 1.1) * 0.035
+	flex.step(delta, pivot.rotation, ang_vel)
+	if vine:
+		vine.material.set_shader_parameter("bend", flex.curve())
+	fruit.rotation = flex.tilt
 	var full := ripe >= 1.0
 	var beat := (sin(t * 3.0) * 0.5 + 0.5) if full else 0.0
 	if glass:

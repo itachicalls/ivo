@@ -23,7 +23,7 @@ var t := 0.0
 var lean := 0.0
 var push := 0.0
 var struck := false
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
 var mat: ShaderMaterial
 var glow: PointLight2D
 
@@ -43,17 +43,8 @@ func _ready() -> void:
 	col.shape = shape
 	col.position = Vector2(0, -75)
 	add_child(col)
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.HERON):
-		sprite.texture = load(Art.HERON)
-		var s := TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(s, s)
-		sprite.centered = false
-		# It turns about its feet, which are left of the painting's middle.
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.42, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/flash.gdshader")
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.HERON, TALL, PaintRig.Plate.Cut.HERON, Vector2(0.42, 1))
+	mat = sprite.mat
 	sprite.z_index = 8
 	sprite.position = Vector2(0, 8)
 	add_child(sprite)
@@ -108,6 +99,7 @@ func receive_hit(from: Vector2, power: int = 1) -> void:
 		Fx.burst(get_parent(), hit_center(), 280.0, Color(1.0, 1.6, 1.5))
 		Fx.moths(get_parent(), hit_center(), 4, Color(0.9, 1.3, 1.3))
 		SaveGame.write_save()
+		sprite.shed(self, Vector2(0, 5), dir * 0.76, Vector2(0.85, 0.54), 0.48)
 		queue_free()
 	else:
 		AudioBed.play_at("heron_voice", global_position, 0.0, 1.3)
@@ -201,12 +193,31 @@ func _physics_process(delta: float) -> void:
 				if timer <= 0.0:
 					state = "wait"
 					cool = 0.5
-	var quick := 26.0 if state == "thrust" else 11.0
+	# Start unfurling on the transition, not one step after the beak can hit.
+	if state == "thrust":
+		want_push = 84.0
+		want_lean = 0.62
+	elif state == "coil":
+		var draw := smoothstep(0.0, 0.4, 0.52 - timer)
+		want_push *= draw
+		want_lean *= draw
+	elif state == "spent":
+		want_push *= smoothstep(0.0, 0.38, timer)
+		want_lean *= smoothstep(0.0, 0.38, timer)
+	var quick := 44.0 if state == "thrust" else 11.0
 	lean = lerpf(lean, want_lean, 1.0 - exp(-quick * delta))
 	push = lerpf(push, want_push, 1.0 - exp(-quick * delta))
-	sprite.rotation = lean * dir
-	sprite.position = Vector2(push * dir, 8.0)
-	sprite.scale.x = absf(sprite.scale.y) * dir
+	var walk := sprite.step(delta, absf(velocity.x), 42)
+	var jab := PaintRig.Plate.nip(self)
+	var neck := Vector2(push * 0.75 + 16 * jab - 20 * flash, absf(push) * 0.38 + calm_charge * 9)
+	neck.y += sin(t * 2.6) * 3 - absf(walk.y) * 4
+	var throat := Vector2(-7 * sin(t * 2.6) - push * 0.12, 2 * walk.x)
+	var step_x := 8 * walk.x
+	sprite.bend(neck, throat, Vector2(step_x, -maxf(0, walk.y) * 16), Vector2(-step_x, minf(0, walk.y) * 16))
+	sprite.rotation = (lean * 0.67 - flash * 0.12) * dir
+	sprite.position = Vector2(push * 0.16 * dir, 5.0)
+	sprite.scale.x = sprite.facing(dir, delta, 0.17)
+	glow.position = sprite.transform * (Vector2(10, -194) + neck)
 	mat.set_shader_parameter("flash", flash)
 	mat.set_shader_parameter("ember", ember)
 	glow.energy = lerpf(glow.energy, 0.65 if state == "coil" else 0.3, 0.15)

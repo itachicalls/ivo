@@ -5,7 +5,8 @@ extends SwingVine
 # Only a lantern that has learned the Pendulum can catch one, and a ring does
 # not set its rider down: it throws him.
 
-var hoop: Sprite2D
+var chain := Node2D.new()
+var segments: Array[Sprite2D] = []
 var dull := 0.0
 var perch := Rect2()
 var stood := Vector2.ZERO
@@ -26,19 +27,16 @@ func grip_point() -> Vector2:
 	return global_position + Vector2(sin(angle), cos(angle)) * (length + 56.0)
 
 func _build() -> void:
+	add_child(chain)
 	var tex: Texture2D = load(Art.CHAIN) if ResourceLoader.exists(Art.CHAIN) else null
 	var count := maxi(3, int(round(length / 92.0)))
-	for _i in count:
+	for _i in (count if tex else 0):
 		var link := Sprite2D.new()
-		if tex:
-			link.texture = tex
-			var s := (length / float(count)) / tex.get_height()
-			link.scale = Vector2(s, s * 1.04)
-		link.centered = true
+		link.texture = tex
+		link.scale.x = length / float(count) / tex.get_height()
 		link.material = Art.unshaded()
 		segments.append(link)
-		link_h.append(absf(link.scale.y))
-		add_child(link)
+		chain.add_child(link)
 	# The hoop hangs from the end of the chain; the keeper's lantern hooks its lower rim.
 	fruit = Sprite2D.new()
 	if ResourceLoader.exists(Art.RING_GOLD):
@@ -49,6 +47,13 @@ func _build() -> void:
 		fruit.offset = Vector2(-fruit.texture.get_width() * 0.5, -fruit.texture.get_height() * 0.08)
 		fruit.material = Art.unshaded()
 	add_child(fruit)
+
+func _pose_line(delta: float, _tip: Vector2) -> void:
+	flex.step(delta, -angle, -ang_vel, 0.09 if rider else 0.26)
+	chain.rotation = -angle
+	flex.pose_chain(segments, length)
+	# Keep the hoop over the authored catch point as the chain takes weight.
+	fruit.rotation = -angle + clampf(flex.tilt, -0.1, 0.1)
 
 func _light_color() -> Color:
 	return Color("ffd27a")

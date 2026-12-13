@@ -55,14 +55,28 @@ var sway := 0.0
 var billow := 0.0
 var lantern_ang := 0.0
 var lantern_vel := 0.0
+var stride_weight := 0.0
+var flight := 0.0
+var impact := 0.0
+var launch := 0.0
+var listen := 0.0
+var open_light := 0.0
+var wrist_lag := 0.0
+var wrist_speed := 0.0
+var swing_entry := 0.0
+var last_speed := 0.0
 
 var visual: Node2D
 var contact: Sprite2D
 var flip: Node2D
+var pose: Node2D
 var cloak: Sprite2D
 var cloak_mat: ShaderMaterial
 var boots: Sprite2D
+var far_boot: Sprite2D
 var hand: Node2D
+var wrist: Node2D
+var flame: Sprite2D
 var lantern: Sprite2D
 var slash: Sprite2D
 var beam: Sprite2D
@@ -113,7 +127,7 @@ func _ready() -> void:
 	ward.modulate = Color(1.35, 1.15, 1.3, 0.0)
 	ward.position = Vector2(50, -98)
 	ward_scale = ward.scale
-	flip.add_child(ward)
+	pose.add_child(ward)
 	hand_home = hand.position
 	add_child(Cue.new())
 
@@ -134,6 +148,10 @@ func _build_rig() -> void:
 	add_child(visual)
 	flip = Node2D.new()
 	visual.add_child(flip)
+	# Keep the original turn and pendulum as the gameplay socket. The paint
+	# can foreshorten, anticipate and follow through independently of it.
+	pose = Node2D.new()
+	visual.add_child(pose)
 	sc = TALL / (SRC_FEET - SRC_TOP)
 	boots = Sprite2D.new()
 	if ResourceLoader.exists(Art.IVO_BOOTS):
@@ -154,15 +172,19 @@ func _build_rig() -> void:
 	cloak_mat = ShaderMaterial.new()
 	cloak_mat.shader = load("res://shaders/cloak.gdshader")
 	cloak.material = cloak_mat
-	flip.add_child(cloak)
-	# The boot lives on the cloak, so a lean and a step cannot leave a gap under the hem.
-	var boot_local := (boots_home - cloak_home) / sc
-	boots.position = boot_local
-	boots_home = boot_local
-	cloak.add_child(boots)
+	boots.scale *= sc
+	far_boot = Sprite2D.new()
+	far_boot.texture = boots.texture
+	far_boot.scale = boots.scale
+	far_boot.modulate = Color("96859f")
+	pose.add_child(far_boot)
+	pose.add_child(boots)
+	pose.add_child(cloak)
 	hand = Node2D.new()
 	hand.position = Vector2(25, -98)
 	flip.add_child(hand)
+	wrist = Node2D.new()
+	pose.add_child(wrist)
 	lantern = Sprite2D.new()
 	if ResourceLoader.exists(Art.LANTERN):
 		lantern.texture = load(Art.LANTERN)
@@ -171,28 +193,38 @@ func _build_rig() -> void:
 		lantern.centered = false
 		lantern.offset = Vector2(-lantern.texture.get_width() * 0.5, 0)
 		lantern.material = Art.unshaded()
-	hand.add_child(lantern)
+	wrist.add_child(lantern)
+	flame = Sprite2D.new()
+	flame.texture = load(Art.COOKIE)
+	flame.position.y = 44.0
+	flame.material = Art.unshaded(true)
+	wrist.add_child(flame)
 	slash = Sprite2D.new()
 	if ResourceLoader.exists(Art.FX_SLASH):
 		slash.texture = load(Art.FX_SLASH)
 	slash.material = Art.unshaded(true)
 	slash.visible = false
 	slash.position = Vector2(64, -96)
-	flip.add_child(slash)
+	pose.add_child(slash)
 	beam = Sprite2D.new()
 	beam.visible = false
 	if ResourceLoader.exists(Art.BEAM):
 		beam.texture = load(Art.BEAM)
 		beam.offset = Vector2(beam.texture.get_width() * 0.42, 0)
 		beam.scale = Vector2(430.0 / beam.texture.get_width(), 0.36)
-	beam.material = Art.unshaded(true)
+		var stream := ShaderMaterial.new()
+		stream.shader = preload("res://shaders/lantern_stream.gdshader")
+		beam.material = stream
 	beam.modulate = Color(1.5, 1.15, 0.7, 0.9)
-	flip.add_child(beam)
+	pose.add_child(beam)
 
 func lantern_point() -> Vector2:
 	if lantern == null or lantern.texture == null:
 		return global_position + Vector2(0, -70)
-	return lantern.to_global(Vector2(0, lantern.texture.get_height() * 0.62))
+	return wrist.to_global(flame.position)
+
+func _light_socket() -> Vector2:
+	return hand.to_global(Vector2(0, 60.0 * 0.62))
 
 func _physics_process(delta: float) -> void:
 	iframe = maxf(0.0, iframe - delta)
@@ -317,7 +349,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	velocity.x -= carried
 	if is_on_floor() and not was_floor and fall_speed >= 0.0:
-		land_squash = 0.16
+		impact = clampf(fall_speed / 1080.0, 0.14, 1.0)
+		land_squash = 0.29
+		wrist_speed += 2.6 * impact
 		AudioBed.play("land", clampf(fall_speed / 900.0, 0.0, 1.0) * 4.0 - 3.0)
 		_dust(5 + int(fall_speed / 260.0))
 		if fall_speed > 880.0:
@@ -339,6 +373,8 @@ func _hum() -> void:
 	was_guarding = guarding
 
 func _jump(power: float) -> void:
+	launch = 1.0
+	land_squash = 0.0
 	velocity.y = power
 	coyote = 0.0
 	jump_buffer = 0.0
@@ -364,6 +400,7 @@ func _sentence() -> void:
 	Fx.ring(room, stroke.global_position, 180.0, Color(0.9, 0.55, 0.3, 0.8), 0.35)
 
 func _burst() -> void:
+	launch = 1.0
 	velocity.y = Feel.BURST * (1.0 + 0.05 * float(Game.rank_moth))
 	moth_glide = 0.16 * float(Game.rank_moth)
 	burst_used = true
@@ -431,6 +468,7 @@ func _combat(delta: float) -> void:
 				combo_window = 0.38
 
 func _begin_strike() -> void:
+	swing_entry = wrist.rotation
 	strike_buffer = 0.0
 	strike_step = (strike_step + 1) % 3 if combo_window > 0.0 else 0
 	strike_len = STRIKE_LEN[strike_step]
@@ -485,7 +523,7 @@ func _strike_hits() -> void:
 			velocity.x = -facing * 60.0
 
 func _beam_hits(delta: float) -> void:
-	var origin := lantern_point()
+	var origin := _light_socket()
 	for n in get_tree().get_nodes_in_group("beamed"):
 		if not n.has_method("receive_beam"):
 			continue
@@ -623,45 +661,57 @@ func _visuals(delta: float) -> void:
 	var speed := absf(velocity.x)
 	var moving := speed > 30.0 and on_floor
 	idle_t += delta
-	stride += delta * speed * 0.036
+	var pace := clampf(speed / Feel.SPEED, 0.0, 1.0)
+	var walk := smoothstep(20.0, 130.0, speed) if on_floor else 0.0
+	stride_weight = lerpf(stride_weight, walk, 1.0 - exp(-18.0 * delta))
+	if moving:
+		stride += delta * speed * lerpf(0.056, 0.036, pace)
 	flip.scale.x = move_toward(flip.scale.x, facing, delta * 13.0)
 	if absf(flip.scale.x) < 0.08:
 		flip.scale.x = 0.08 * facing
-	var lift := 0.0
-	var lean := 0.0
-	var sx := 1.0
-	var sy := 1.0
+	var turn := 1.0 - absf(flip.scale.x)
+	var side := signf(flip.scale.x)
+	pose.scale = Vector2(side * (1.0 - 0.27 * turn), 1.0)
+	var breath := sin(idle_t * 2.05 + 0.32 * sin(idle_t * 0.83))
+	var rest := (1.0 - stride_weight) if on_floor else 0.0
+	var step_height := pow(sin(stride), 2.0) * stride_weight
+	var lift := step_height * (2.6 + 3.5 * pace)
+	var lean := (0.028 + 0.096 * pace) * stride_weight * signf(velocity.x) * side
+	lean += rest * (0.012 * breath + 0.009 * sin(idle_t * 0.73))
+	flight = lerpf(flight, 0.0 if on_floor or suspended else 1.0, 1.0 - exp(-22.0 * delta))
+	var rise := clampf(velocity.y / 900.0, -1.0, 1.0)
+	launch = maxf(0.0, launch - delta * 5.5)
+	var push := launch * (1.0 - 2.0 * smoothstep(0.72, 1.0, launch))
+	var sy := 1.0 + rest * breath * 0.012 - turn * 0.045 + push * 0.057
+	sy += flight * (-rise * 0.045 + 0.012) + 0.016 * step_height
+	var settle := 0.0
 	if moving:
-		lift = absf(sin(stride)) * 5.0
-		lean = 0.11 * speed / Feel.SPEED
 		# Each time a boot comes down, the floor answers.
 		var beat := int(floor(stride / PI))
 		if beat != footfall:
 			footfall = beat
 			AudioBed.step(_floor_kind())
 	elif not on_floor:
-		var rising := velocity.y < 0.0
-		sy = 1.07 if rising else 0.95
-		sx = 0.95 if rising else 1.05
-		lean = clampf(velocity.x * facing * 0.0003, -0.1, 0.14)
-	else:
-		sy = 1.0 + sin(idle_t * 2.1) * 0.012
+		lean += clampf(velocity.x * side * 0.0003, -0.1, 0.14) - rise * 0.065
 	if strike_t > 0.0:
 		# A blow is drawn back before it is thrown.
 		var su := 1.0 - strike_t / strike_len
-		lean += lerpf(-0.14, 0.22, smoothstep(0.0, 0.3, su))
-	if beaming:
-		lean -= 0.06
+		lean += lerpf(-0.14, 0.22, smoothstep(0.08, 0.34, su)) * (1.0 - smoothstep(0.6, 1.0, su))
+	var flame_speed := 32.0 if strike_t > 0.0 else 19.0
+	open_light = lerpf(open_light, float(beaming), 1.0 - exp(-flame_speed * delta))
+	listen = lerpf(listen, rest if Game.talking and not Game.staged else 0.0, 1.0 - exp(-6.0 * delta))
+	lean += 0.075 * listen - 0.06 * open_light
 	if hurt_t > 0.0:
 		var hq := hurt_t / 0.34
 		lean -= 0.5 * hq
 		sy = lerpf(sy, 0.9, hq)
-		sx = lerpf(sx, 1.08, hq)
 	if land_squash > 0.0:
 		land_squash = maxf(0.0, land_squash - delta)
-		var q := land_squash / 0.16
-		sy = lerpf(sy, 0.84, q)
-		sx = lerpf(sx, 1.13, q)
+		var q := 1.0 - land_squash / 0.29
+		settle = impact * (smoothstep(0.0, 0.18, q) - 1.16 * smoothstep(0.18, 0.68, q) + 0.16 * smoothstep(0.68, 1.0, q))
+		sy -= 0.14 * settle
+		lean += 0.19 * settle
+	var sx := 1.0 - 0.64 * (sy - 1.0)
 	gesture = lerpf(gesture, offer if Game.staged and not moving else 0.0, 1.0 - exp(-4.6 * delta))
 	lean -= gesture * 0.072
 	cloak.rotation = lerpf(cloak.rotation, lean, 1.0 - exp(-12.0 * delta))
@@ -670,39 +720,44 @@ func _visuals(delta: float) -> void:
 	var trail := clampf(velocity.x * facing / Feel.SPEED, -1.0, 1.0)
 	if strike_t > 0.0:
 		trail += 0.6
-	sway = lerpf(sway, trail, 1.0 - exp(-7.0 * delta))
+	sway = lerpf(sway, trail + clampf(wind * facing * 0.002, -0.5, 0.5), 1.0 - exp(-7.0 * delta))
 	if suspended and ride:
 		sway = lerpf(sway, clampf(-ride.ang_vel * 0.22, -0.45, 0.45), 1.0 - exp(-3.2 * delta))
 		visual.rotation = lerpf(visual.rotation, clampf(-ride.angle * 0.08 - ride.ang_vel * 0.04, -0.18, 0.18), 1.0 - exp(-3.2 * delta))
 		hand.position = hand.position.lerp(Vector2(14, -112), 1.0 - exp(-3.2 * delta))
 	else:
 		visual.rotation = lerpf(visual.rotation, 0.0, 1.0 - exp(-8.0 * delta))
-		var rest := hand_home + Vector2(19.0 * gesture, -48.0 * maxf(gesture, 0.0) - 15.0 * minf(gesture, 0.0))
-		hand.position = hand.position.lerp(rest, 1.0 - exp(-10.0 * delta))
+		var home := hand_home + Vector2(19.0 * gesture, -48.0 * maxf(gesture, 0.0) - 15.0 * minf(gesture, 0.0))
+		hand.position = hand.position.lerp(home, 1.0 - exp(-10.0 * delta))
 	if guarding:
 		cloak.rotation = lerpf(cloak.rotation, -0.42, 1.0 - exp(-14.0 * delta))
-	var rise := 0.0 if on_floor else clampf(velocity.y / 900.0, -0.7, 1.0)
-	billow = lerpf(billow, rise, 1.0 - exp(-8.0 * delta))
+	billow = lerpf(billow, rise * flight + 0.35 * settle, 1.0 - exp(-8.0 * delta))
+	cloak_mat.set_shader_parameter("bow", 0.5 * listen + open_light * 0.32 + 0.18 * rest * sin(idle_t * 1.23))
+	cloak_mat.set_shader_parameter("fold", sin(stride - 0.6) * stride_weight + turn * 0.65)
 	cloak_mat.set_shader_parameter("sway", sway)
 	cloak_mat.set_shader_parameter("lift", billow)
 	cloak_mat.set_shader_parameter("flutter", 0.35 + speed / Feel.SPEED * 0.9 + absf(billow))
-	var blink := iframe > 0.0 and int(iframe * 16.0) % 2 == 0
+	var blink := iframe > 0.0 and iframe <= 1.0 and int(iframe * 16.0) % 2 == 0
 	cloak_mat.set_shader_parameter("flash", 1.0 if blink else 0.0)
-	if moving:
-		# The boot is a child of the cloak, so this offset is in the cloak's own pixels.
-		# Dividing by the cloak's scale keeps a real stride, and the sole never steps down out of the hem.
-		var step := sin(stride)
-		var lift_w := pow(maxf(sin(stride), 0.0), 1.35) * 4.0
-		var local := Vector2(step * 12.0, -lift_w) / maxf(sc, 0.05)
-		boots.position = boots_home + local
-		boots.rotation = step * 0.05
-	elif not on_floor:
-		boots.position = boots_home + Vector2(-2.0, -4.0)
-		boots.rotation = lerpf(boots.rotation, 0.06, 0.2)
-	else:
-		boots.position = boots_home
-		boots.rotation = lerpf(boots.rotation, 0.0, 0.2)
+	_foot(boots, stride, pace, rise, 1.0)
+	_foot(far_boot, stride + PI, pace, rise, -1.0)
 	_swing_lantern(delta, trail)
+	var drive := (velocity.x - last_speed) * side
+	last_speed = velocity.x
+	wrist_speed += clampf(drive * 0.005, -0.9, 0.9)
+	wrist_speed += (sin(stride - 0.7) * stride_weight * 13.0 - wrist_lag * 108.0 - wrist_speed * 10.5) * delta
+	wrist_lag = clampf(wrist_lag + wrist_speed * delta, -0.38, 0.38)
+	wrist.rotation = hand.rotation + wrist_lag * (1.0 - open_light) + rest * 0.045 * sin(idle_t * 1.85)
+	wrist.rotation -= 0.48 * maxf(0.0, gesture) + 0.085 * open_light
+	if strike_t > 0.0 and strike_step >= 0:
+		var u := 1.0 - strike_t / strike_len
+		var windup := lerpf(swing_entry, SWING_FROM[strike_step], smoothstep(0.0, 0.15, u))
+		wrist.rotation = lerpf(windup, SWING_TO[strike_step], _sweep(u))
+	wrist.position = hand.position + Vector2(-6.0 * cos(stride) * stride_weight + 5.0 * listen,
+		-lift - 2.4 * rest * breath - 21.0 * open_light + 12.0 * settle - 8.0 * listen - 6.0 * push)
+	# Seat the top chain just inside the tapered sleeve, even at full offer.
+	var seam := cloak.position.x + 16.0 + (wrist.position.y - cloak.position.y) * (0.14 - cloak.rotation)
+	wrist.position.x = minf(wrist.position.x, seam - 3.0)
 	_draw_slash()
 	# The ward opens like a wing and thins as the cloak tires.
 	var ward_want := 1.0 if guarding else 0.0
@@ -715,20 +770,24 @@ func _visuals(delta: float) -> void:
 		var tired := clampf(guard_pool * 1.6, 0.35, 1.0)
 		ward.modulate = Color(1.35 * tired, 1.15 * tired, 1.3, ward.modulate.a)
 		ward.rotation = sin(idle_t * 5.0) * 0.03
-	beam.visible = beaming
-	if beaming:
-		beam.position = hand.position + Vector2(8, 36)
-		var flick := 0.9 + sin(idle_t * 31.0) * 0.06 + sin(idle_t * 17.0) * 0.05
-		beam.scale.y = 0.36 * flick
-		beam.modulate.a = 0.75 + 0.2 * flick
+	beam.visible = open_light > 0.035
+	var surge := 4.0 * open_light * (1.0 - open_light) if beaming else 0.0
+	var flick := 1.0 + sin(idle_t * 13.7) * 0.036 + sin(idle_t * 7.1) * 0.041
+	if beam.visible and beam.texture:
+		beam.position = wrist.transform * flame.position
+		# Aim immediately, even when the shoulders are still turning.
+		var reach := (260.0 + 220.0 * open_light) / beam.texture.get_width()
+		beam.scale = Vector2(reach * facing / pose.transform.x.x, (0.26 + 0.4 * open_light) * flick)
+		beam.modulate.a = open_light * 0.53
 	var oil := Game.soot
+	flame.scale = Vector2.ONE * (58.0 + 56.0 * open_light + 38.0 * surge) * flick / flame.texture.get_width()
+	flame.modulate = Color(1.4, 0.83, 0.36, (0.12 + oil * 0.18 + surge * 0.26) * flick)
 	lantern.modulate = Color(1.25, 1.12 - (1.0 - oil) * 0.3, 1.0 - (1.0 - oil) * 0.45)
 	light.global_position = lantern_point()
-	light.energy = (0.34 + oil * 0.62) * (1.35 if beaming else 1.0 + gesture * 0.42)
+	light.energy = (0.34 + oil * 0.62) * (1.0 + 0.4 * open_light + 0.24 * surge + gesture * 0.42) * lerpf(1.0, flick, 0.42)
 	light.texture_scale = Game.lantern_radius * 2.3 / 512.0
 	halo.global_position = light.global_position.lerp(global_position + Vector2(0, -96), 0.55)
-	var breath := 0.9 + sin(idle_t * 2.6) * 0.06 + sin(idle_t * 11.0) * 0.025
-	halo.modulate = Color(1.0, 0.7, 0.42, (0.2 + oil * 0.26) * breath * (1.3 if beaming else 1.0))
+	halo.modulate = Color(1.0, 0.7, 0.42, (0.2 + oil * 0.26) * (0.9 + breath * 0.06 + open_light * 0.34 + surge * 0.18))
 	var temper := Game.temper()
 	if temper < -0.04:
 		var ink := clampf(-temper, 0.0, 1.0) * 0.7
@@ -745,6 +804,16 @@ func _visuals(delta: float) -> void:
 	flock.spent = burst_used and Game.moth_burst
 	RenderingServer.global_shader_parameter_set("player_pos", global_position + Vector2(0, -24))
 
+func _foot(boot: Sprite2D, phase: float, pace: float, rise: float, side: float) -> void:
+	# One foot rolls through the toe while the other holds the ground.
+	var passing := maxf(0.0, -sin(phase))
+	var weight := stride_weight * (1.0 - flight)
+	var x := cos(phase) * (12.0 + 11.0 * pace) * weight
+	var y := passing * (6.0 + 7.0 * pace) * weight
+	boot.position = boots_home + Vector2(x - 6.0 + side * 5.0 - flight * (6.0 + side * rise * 9.0),
+		-y - flight * (5.0 - 2.0 * side - 3.0 * rise))
+	boot.rotation = -sin(phase * 2.0) * passing * weight * 0.32 + flight * (0.17 - 0.15 * rise)
+
 func _swing_lantern(delta: float, trail: float) -> void:
 	if strike_t > 0.0 and strike_step >= 0:
 		var u := 1.0 - strike_t / strike_len
@@ -759,12 +828,16 @@ func _swing_lantern(delta: float, trail: float) -> void:
 		lantern_ang += lantern_vel * delta
 	hand.rotation = lantern_ang
 
+func _sweep(u: float) -> float:
+	# Draw back before contact, finish the arc inside the existing hit window.
+	return smoothstep(0.13, 0.7, u)
+
 func _draw_slash() -> void:
 	if strike_t <= 0.0 or strike_step < 0:
 		slash.visible = false
 		return
 	var u := 1.0 - strike_t / strike_len
-	var e := 1.0 - pow(1.0 - u, 2.4)
+	var e := _sweep(u)
 	slash.visible = u > 0.1
 	# The arc is one painting of the lantern's swing. It is turned through the blow:
 	# down for the first, up for the second, and wide and slow for the third.
@@ -791,10 +864,10 @@ func _draw_slash() -> void:
 	slash.modulate = Color(1.7, 1.4, 1.0, pow(fade, 0.55))
 
 func _publish_light() -> void:
-	Game.lantern_position = lantern_point()
+	Game.lantern_position = _light_socket()
 	# The air and water see the actual swinging flame, including its temper
 	# and the hand's gesture. Puzzle reach is still governed by Game alone.
-	var p := Game.lantern_position
+	var p := lantern_point()
 	var c := light.color.srgb_to_linear()
 	RenderingServer.global_shader_parameter_set("wick", Vector4(p.x, p.y, Game.lantern_radius, light.energy))
 	RenderingServer.global_shader_parameter_set("wick_rgb", Vector3(c.r, c.g, c.b))

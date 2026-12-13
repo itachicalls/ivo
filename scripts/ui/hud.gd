@@ -3,25 +3,18 @@ extends CanvasLayer
 
 var mask: TextureRect
 var cracks: TextureRect
-var pause_layer: Control
+const MenuBook := preload("res://scripts/ui/title_menu.gd")
+var pause_layer: MenuBook
 var runes: Node2D
 var stick_index := -1
 var stick_origin := Vector2.ZERO
 var ring: Sprite2D
 var knob: Sprite2D
 var buttons := {}
+var rims := {}
+var meter_ink: TextureRect
 var held := {}
 var fingers := {}
-var pause_hint: Label
-var pause_keys: Label
-var pause_title: Label
-var help_label: Label
-var menu_rows: Array[Label] = []
-var menu_index := 0
-var help_open := false
-## The same page the help uses, showing the pressed pages instead.
-var pages_open := false
-var cloak_open := false
 var card: Control
 var card_numeral: Label
 var card_place: Label
@@ -66,6 +59,12 @@ func _ready() -> void:
 	_refresh_tally()
 
 func _mask() -> void:
+	meter_ink = TextureRect.new()
+	meter_ink.texture = load(Art.MIST_POOL)
+	meter_ink.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	meter_ink.modulate = Color(0.045, 0.019, 0.08, 0.84)
+	meter_ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(meter_ink)
 	mask = TextureRect.new()
 	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mask.position = Vector2(36, 28)
@@ -129,8 +128,9 @@ func _meters() -> void:
 	thread = _pip(Art.MOTH_SMALL)
 	ledger = Label.new()
 	ledger.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ledger.add_theme_color_override("font_color", Color(0.95, 0.86, 0.72, 0.78))
-	ledger.add_theme_font_size_override("font_size", 16)
+	ledger.add_theme_color_override("font_color", Color("f6e2bd"))
+	ledger.add_theme_color_override("font_outline_color", Color("160c20"))
+	ledger.add_theme_constant_override("outline_size", 5)
 	if ResourceLoader.exists("res://assets/fonts/CormorantGaramond-Italic.ttf"):
 		ledger.add_theme_font_override("font", load("res://assets/fonts/CormorantGaramond-Italic.ttf"))
 	add_child(ledger)
@@ -191,9 +191,11 @@ func _seat_meters() -> void:
 		var moth := Handset.dip(16.0) if hand else 20.0
 		thread.size = Vector2(moth * 1.15, moth)
 		thread.position = row2 + Vector2(0, shard_s + gap)
-	ledger.add_theme_font_size_override("font_size", int(Handset.dip(13.0)) if hand else 16)
+	ledger.add_theme_font_size_override("font_size", int(Handset.dip(15.0)) if hand else 23)
 	ledger.position = thread.position + Vector2((thread.size.x + gap) if thread else 0.0, 0)
 	ledger.size = Vector2(Handset.dip(220.0) if hand else 280.0, Handset.dip(20.0) if hand else 24.0)
+	meter_ink.size = mask.size * Vector2(5.4, 4.7)
+	meter_ink.position = mask.position + mask.size * Vector2(0.79, 1.05) - meter_ink.size * 0.5
 
 func _refresh_mask() -> void:
 	var hurt := 1.0 - float(Game.health) / float(Game.health_max)
@@ -248,6 +250,11 @@ func _fit(sprite: Sprite2D, path: String, tall: float) -> float:
 	return sc
 
 func _rune(action: String, path: String, offset: Vector2, spot: Vector2 = Vector2.ZERO, tall: float = GLYPH) -> void:
+	var rim := Sprite2D.new()
+	_fit(rim, Art.RUNE_RING, tall)
+	rim.set_meta("scale", rim.scale.x)
+	runes.add_child(rim)
+	rims[action] = rim
 	var sprite := Sprite2D.new()
 	var sc := _fit(sprite, path, tall)
 	sprite.position = offset
@@ -261,32 +268,18 @@ func _rune(action: String, path: String, offset: Vector2, spot: Vector2 = Vector
 	held[action] = false
 
 func _pause() -> void:
-	pause_layer = Control.new()
+	pause_layer = MenuBook.new()
+	pause_layer.in_game = true
 	pause_layer.visible = false
 	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
-	pause_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	pause_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pause_layer)
-	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.015, 0.07, 0.86)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pause_layer.add_child(dim)
-	pause_title = _label("The breath holds.", 60, Vector2.ZERO)
-	pause_layer.add_child(pause_title)
-	for _i in 9:
-		var row := _label("", 36, Vector2.ZERO)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pause_layer.add_child(row)
-		menu_rows.append(row)
-	# Kept so older reads of the pause screen still find the nodes.
-	pause_keys = menu_rows[0]
-	pause_hint = _label("", 24, Vector2.ZERO)
-	pause_layer.add_child(pause_hint)
-	help_label = _label("", 30, Vector2.ZERO)
-	help_label.visible = false
-	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pause_layer.add_child(help_label)
+	pause_layer.resume.connect(_set_paused.bind(false))
+	pause_layer.show_names.connect(_read_names)
+	pause_layer.leave.connect(_leave)
+
+func _leave() -> void:
+	_set_paused(false)
+	Game.travel_requested.emit("__title", "")
 
 func _label(text: String, size: int, at: Vector2) -> Label:
 	var label := Label.new()
@@ -325,7 +318,7 @@ func _process(delta: float) -> void:
 	_seat_meters()
 	_refresh_meters()
 	var showing := _scene_showing()
-	runes.visible = InputDevice.runes_on() and not showing
+	runes.visible = InputDevice.runes_on() and not showing and not pause_layer.visible and get_parent().get("title") == null
 	# A scene can take the next touch before the HUD sees the finger lift.
 	if (not runes.visible or Game.talking) and (stick_index != -1 or not fingers.is_empty()):
 		_release_all()
@@ -350,11 +343,20 @@ func _process(delta: float) -> void:
 			base = float(sprite.get_meta("scale")) * (want_tall / float(sprite.get_meta("tall")))
 		else:
 			sprite.position = origin + offset
-		var want_a := 1.0 if down else (0.42 if Handset.on else 0.8)
+		var want_a := 1.0 if down else (0.77 if Handset.on else 0.8)
 		if action == "burst" and not Game.moth_burst:
 			want_a = 0.22
 		sprite.modulate.a = lerpf(sprite.modulate.a, want_a, blend)
-		var want_s := base * (1.14 if down else 1.0)
+		var rim: Sprite2D = rims[action]
+		rim.position = sprite.position
+		var rim_size := float(rim.get_meta("scale")) * base / float(sprite.get_meta("scale"))
+		if Handset.on and action in ["guard", "throw"]:
+			rim_size *= 0.87
+		rim.scale = Vector2.ONE * rim_size * (1.07 if down else 1.0)
+		rim.modulate.a = sprite.modulate.a * (0.94 if down else 0.53)
+		var want_s := base * (0.91 if down else 0.77)
+		if Handset.on and action in ["guard", "throw"]:
+			want_s *= 0.81
 		sprite.scale = sprite.scale.lerp(Vector2(want_s, want_s), blend)
 	if stick_index == -1:
 		# At rest the ring waits, faint, where the left thumb falls.
@@ -370,16 +372,14 @@ func _process(delta: float) -> void:
 		else:
 			stick_throw = STICK_THROW
 		ring.position = ring.position.lerp(rest, 1.0 - exp(-7.0 * delta))
-		ring.modulate.a = lerpf(ring.modulate.a, 0.16 if Handset.on else 0.2, 1.0 - exp(-6.0 * delta))
+		ring.modulate.a = lerpf(ring.modulate.a, 0.36 if Handset.on else 0.2, 1.0 - exp(-6.0 * delta))
 		knob.modulate.a = lerpf(knob.modulate.a, 0.0, 1.0 - exp(-10.0 * delta))
 	else:
 		knob.modulate.a = lerpf(knob.modulate.a, 0.95, 1.0 - exp(-14.0 * delta))
 		knob.scale.y = absf(knob.scale.x) * (0.45 + 0.55 * absf(sin(Time.get_ticks_msec() * 0.02)))
-	if pause_layer.visible:
-		_layout_menu()
-		_refresh_menu()
 	# The mask, the tally and the runes step back while a painting has the screen.
-	var plain := not showing and not Game.staged
+	var plain := not showing and not Game.staged and not pause_layer.visible
+	meter_ink.visible = plain
 	mask.visible = plain
 	cracks.visible = plain
 	for glint in tally:
@@ -411,148 +411,10 @@ func _process(delta: float) -> void:
 func _scene_showing() -> bool:
 	return Game.director != null and Game.director.showing()
 
-func _menu_text(i: int) -> String:
-	if cloak_open:
-		match i:
-			0:
-				return _craft_line(0, "Influence")
-			1:
-				return _craft_line(1, "Ward")
-			2:
-				return _craft_line(2, "Moths")
-			3:
-				return _craft_line(3, "Shards")
-			4:
-				return "Back"
-			_:
-				return ""
-	match i:
-		0:
-			return "Resume"
-		1:
-			return "How to play"
-		2:
-			return "Screen tremble    %s" % ("on" if Game.shake_enabled else "off")
-		3:
-			return "Music    %s" % ("on" if Game.music_enabled else "off")
-		4:
-			return "Touch runes    %s" % ("on" if InputDevice.runes_on() else "off")
-		5:
-			return "The names"
-		6:
-			return "The cloak"
-		8:
-			return "The pages    %d of %d" % [Pages.count(), Pages.ORDER.size()]
-		_:
-			return "Return to the title"
-
 func _place(label: Label, at: Vector2, wide: float, tall: float) -> void:
 	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	label.position = at
 	label.size = Vector2(wide, tall)
-
-func _layout_menu() -> void:
-	var box := Handset.content()
-	var mid := box.position + box.size * 0.5
-	var wide := minf(1100.0, box.size.x - 48.0)
-	var title_h := 72.0
-	if Handset.on:
-		wide = minf(box.size.x - Handset.dip(16.0), maxf(box.size.x * 0.88, Handset.dip(280.0)))
-		title_h = Handset.dip(40.0)
-	_place(pause_title, Vector2(mid.x - wide * 0.5, box.position.y + (Handset.dip(16.0) if Handset.on else 28.0)), wide, title_h)
-	# Resume is the first row, even when the safe area compresses the menu.
-	# The pages sit just above the way out, which stays last.
-	var slots := [0, 1, 2, 3, 4, 5, 6, 8, 7]
-	var shown := 9
-	if cloak_open:
-		slots = [0, 1, 2, 3, 4, 5, 6, 7, 8]
-		shown = 5
-	var step := 46.0 if box.size.y < 980.0 else 54.0
-	if Handset.on:
-		step = maxf(step, Handset.dip(46.0))
-	var hint_lift := Handset.dip(44.0) if Handset.on else 64.0
-	# Every row stays between the title and the hint, however short the screen is.
-	var top := box.position.y + (Handset.dip(16.0) if Handset.on else 28.0) + title_h + 6.0
-	var bottom := box.end.y - hint_lift - 4.0
-	step = minf(step, (bottom - top) / float(shown))
-	var first := (top + bottom - step * float(shown)) * 0.5
-	for i in menu_rows.size():
-		var slot: int = slots[i]
-		_place(menu_rows[i], Vector2(mid.x - wide * 0.5, first + float(slot) * step), wide, step)
-	_place(pause_hint, Vector2(mid.x - wide * 0.5, box.end.y - hint_lift), wide, Handset.dip(32.0) if Handset.on else 48.0)
-	_place(help_label, Vector2(box.position.x + 36.0, box.position.y + 36.0), box.size.x - 72.0, box.size.y - 96.0)
-
-func _refresh_menu() -> void:
-	var by_hand := InputDevice.runes_on() or InputDevice.last == "touch"
-	help_label.visible = help_open
-	pause_title.visible = not help_open
-	pause_hint.visible = not help_open
-	if Handset.on:
-		pause_title.add_theme_font_size_override("font_size", int(Handset.dip(28.0)))
-		pause_hint.add_theme_font_size_override("font_size", int(Handset.dip(16.0)))
-		help_label.add_theme_font_size_override("font_size", int(Handset.dip(16.0)))
-	for i in menu_rows.size():
-		var row := menu_rows[i]
-		row.visible = not help_open and not (cloak_open and i > 4)
-		var mark := ">  " if i == menu_index else "    "
-		row.text = mark + _menu_text(i)
-		var hot := i == menu_index
-		row.add_theme_color_override("font_color", Color("f6e2b0") if hot else Color(0.72, 0.62, 0.5))
-		var row_size := 40 if hot else 32
-		if Handset.on:
-			row_size = int(Handset.dip(22.0 if hot else 18.0))
-		row.add_theme_font_size_override("font_size", row_size)
-	if help_open:
-		if pages_open:
-			help_label.text = Pages.journal() + "\n\n" + _close_hint(by_hand)
-		else:
-			help_label.text = _help_text(by_hand)
-	else:
-		if cloak_open:
-			var loose := "A thread is loose." if Game.craft_points > 0 else "The cloak is still gathering."
-			pause_hint.text = "Kept %d.  Felled %d.  %s" % [Game.calmed, Game.shattered, loose]
-		elif InputDevice.last == "pad":
-			pause_hint.text = "D-pad chooses. A confirms. B resumes."
-		else:
-			pause_hint.text = "Up and down choose. E confirms. Esc resumes." if not by_hand else "Touch Resume to return."
-
-func _close_hint(by_hand: bool) -> String:
-	if InputDevice.last == "pad":
-		return "A or B closes this page."
-	return "A touch closes this page." if by_hand else "E or Esc closes this page."
-
-func _help_text(by_hand: bool) -> String:
-	var move := "the stick, or A and D" if by_hand else "A and D, or the stick"
-	return "\n".join([
-		"Move with %s." % move,
-		"Leap with %s. Hold it and the jump carries farther. Leap again in the air, once the moths are in the cloak." % InputDevice.jump_word(),
-		"Hold %s to pour the lantern. Light quiets the small fears and wakes glass." % InputDevice.lantern_word(),
-		"Strike with %s. Three blows. In the air, strike downward to bounce." % InputDevice.strike_word(),
-		"Hold %s. The cloak catches a blow from the front." % InputDevice.guard_word(),
-		"%s throws a shard of light. It bends toward a creature in front of you." % InputDevice.throw_word(),
-		"%s listens, when a moth is waiting." % InputDevice.listen_word(),
-		"Leap into a vine. Leap again to let go.",
-		"After the moths are in the cloak, %s in the air is a second leap." % InputDevice.burst_word(),
-		"Over water, hold %s on a reflection. Held, it will bear you for a while." % InputDevice.lantern_word(),
-		"A thing in armour is struck from behind, or from above.",
-		"A fear quieted by the lantern turns on the others, until it is felled or the light lets go.",
-		"Kept and felled are both remembered. The lantern warms or darkens with them.",
-		"The cloak, in the pause, spends a thread on influence, the ward, the moths, or the shards.",
-		"%s pauses." % InputDevice.pause_word(),
-		"",
-		_close_hint(by_hand),
-	])
-
-## Moves the mark one row up or down the list as it is drawn, top to bottom.
-func _step_menu(way: int) -> void:
-	var order: Array[int] = [0, 1, 2, 3, 4]
-	if not cloak_open:
-		order = [0, 1, 2, 3, 4, 5, 6, 8, 7]
-	var at := order.find(menu_index)
-	if at < 0:
-		at = 0
-	menu_index = order[posmod(at + way, order.size())]
-	AudioBed.play("ui_move")
 
 ## The name of a country, shown once, the first time the keeper walks into it.
 func chapter(numeral: String, place: String) -> void:
@@ -609,74 +471,9 @@ func _seat_card() -> void:
 	_place(card_numeral, Vector2(box.position.x + 24.0, y), wide, float(small) * 1.5)
 	_place(card_place, Vector2(box.position.x + 24.0, y + float(small) * 1.5), wide, float(big) * 1.4)
 
-func _row_at(at: Vector2) -> int:
-	for i in menu_rows.size():
-		if not menu_rows[i].visible:
-			continue
-		if menu_rows[i].get_global_rect().grow(16.0 if Handset.on else 8.0).has_point(at):
-			return i
-	return -1
-
-func _craft_line(which: int, name: String) -> String:
-	var ranks: Array[int] = [Game.rank_influence, Game.rank_ward, Game.rank_moth, Game.rank_shard]
-	var dots := ""
-	for n in 3:
-		dots += "●" if n < ranks[which] else "○"
-	var extra := ""
-	if which == 0:
-		extra = "    they stay" if Game.influence_mastered() else "    %ds" % int(Game.calm_span())
-	elif which == 3:
-		extra = "    %d" % Game.shards_max()
-	return "%s    %s%s" % [name, dots, extra]
-
-func _activate(i: int) -> void:
-	if cloak_open:
-		if i == 4:
-			retreat()
-			return
-		elif Game.spend(i):
-			AudioBed.play("ui_ok")
-		else:
-			AudioBed.play("ui_back")
-		_refresh_menu()
-		return
-	if i != 0:
-		AudioBed.play("ui_ok")
-	match i:
-		0:
-			_set_paused(false)
-		1:
-			help_open = true
-			pages_open = false
-		8:
-			help_open = true
-			pages_open = true
-		2:
-			Game.shake_enabled = not Game.shake_enabled
-			SaveGame.write_save()
-			SaveGame.save_settings()
-		3:
-			Game.music_enabled = not Game.music_enabled
-			AudioBed.apply_music()
-			SaveGame.write_save()
-			SaveGame.save_settings()
-		4:
-			InputDevice.set_runes(not InputDevice.runes_on())
-			SaveGame.write_save()
-			SaveGame.save_settings()
-		5:
-			_set_paused(false)
-			_read_names()
-		6:
-			cloak_open = true
-			menu_index = 0
-			_refresh_menu()
-		7:
-			_set_paused(false)
-			Game.travel_requested.emit("__title", "")
-
 # The names of everyone whose work is in the game, then back to where the breath was held.
 func _read_names() -> void:
+	_set_paused(false)
 	if Game.director == null or Game.talking:
 		return
 	await Game.director.credits()
@@ -687,59 +484,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and not event.pressed:
 		_touch(event)
 		return
-	if _scene_showing():
-		return
-	if pause_layer.visible and event is InputEventJoypadButton and event.pressed:
-		match event.button_index:
-			JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
-				if not help_open:
-					_step_menu(-1 if event.button_index == JOY_BUTTON_DPAD_UP else 1)
-			JOY_BUTTON_A:
-				if help_open:
-					retreat()
-				else:
-					_activate(menu_index)
-			JOY_BUTTON_B:
-				retreat()
-			_:
-				return
-		get_viewport().set_input_as_handled()
-		return
-	if pause_layer.visible and event is InputEventKey and event.pressed and not event.echo:
-		var key := (event as InputEventKey).keycode
-		if help_open:
-			if key == KEY_E or key == KEY_ENTER or key == KEY_SPACE or key == KEY_Z:
-				retreat()
-			return
-		match key:
-			KEY_UP, KEY_W:
-				_step_menu(-1)
-			KEY_DOWN, KEY_S:
-				_step_menu(1)
-			KEY_E, KEY_ENTER, KEY_SPACE, KEY_Z:
-				_activate(menu_index)
-			KEY_1:
-				_activate(1)
-			KEY_2:
-				_activate(2)
-			KEY_3:
-				_activate(3)
-			KEY_4:
-				_activate(4)
-			KEY_5:
-				_activate(5)
-			KEY_6:
-				_activate(6)
-		return
-	if pause_layer.visible and event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		if InputDevice.accept_pointer(event):
-			_pointer((event as InputEventMouseButton).position)
-		return
-	if pause_layer.visible:
-		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and InputDevice.accept_pointer(event):
-			_pointer((event as InputEventScreenTouch).position)
+	if _scene_showing() or pause_layer.visible:
 		return
 	if not runes.visible:
+		# A touch-only player must still be able to bring the runes back.
+		if Handset.on and event is InputEventScreenTouch and event.pressed and mask.visible and get_parent().get("title") == null:
+			if mask.get_global_rect().grow(Handset.dip(8.0)).has_point(event.position):
+				_set_paused(true)
 		return
 	if event is InputEventScreenTouch:
 		_touch(event)
@@ -876,41 +627,11 @@ func _release_all() -> void:
 		stick_index = -1
 		InputDevice.set_move(0.0)
 
-func _pointer(at: Vector2) -> void:
-	if help_open:
-		retreat()
-		return
-	if cloak_open:
-		var picked := _row_at(at)
-		if picked >= 0:
-			menu_index = picked
-			_activate(picked)
-		return
-	var row := _row_at(at)
-	# Empty space and the Resume row both return to play.
-	if row <= 0:
-		_activate(0)
-	else:
-		menu_index = row
-		_activate(row)
-
 ## True when the breath was already held, and this gesture let it go.
 func retreat() -> bool:
 	if pause_layer == null or not pause_layer.visible:
 		return false
-	if help_open:
-		help_open = false
-		pages_open = false
-		AudioBed.play("ui_back")
-		_refresh_menu()
-	elif cloak_open:
-		cloak_open = false
-		menu_index = 6
-		AudioBed.play("ui_back")
-		_refresh_menu()
-	else:
-		_set_paused(false)
-	return true
+	return pause_layer.retreat()
 
 func _set_paused(value: bool) -> void:
 	if value:
@@ -918,12 +639,7 @@ func _set_paused(value: bool) -> void:
 		if _scene_showing() or get_parent().get("title") != null:
 			return
 		_release_all()
-		help_open = false
-		pages_open = false
-		cloak_open = false
-		menu_index = 0
-		_layout_menu()
-		_refresh_menu()
+		pause_layer.open()
 	if value != pause_layer.visible:
 		AudioBed.play("ui_ok" if value else "ui_back")
 	pause_layer.visible = value

@@ -70,7 +70,14 @@ func _process(delta: float) -> void:
 	position = origin + travel * (0.5 + 0.5 * u) + Vector2(0, sin(t * 1.7) * 9.0 + dip)
 	swing = lerpf(swing, 0.0, 1.0 - exp(-2.5 * delta))
 	ring_t = maxf(0.0, ring_t - delta * 1.6)
-	sprite.rotation = sin(t * 0.9) * 0.05 + swing * 0.14 * sin(t * 13.0)
-	mat.set_shader_parameter("swing", swing)
+	# Let the skirt trail the current; a strike dents the dome before the
+	# ribbons follow. Phase-lock that dent to the hit, not the room clock.
+	var current := clampf(travel.x * cos(t * TAU / period) / (period * 80), -1, 1)
+	var chime := (1.0 - ring_t) * 14.0
+	var pulse := 0.09 * cos(chime) * ring_t + 0.015 * sin(t * 2.3)
+	if sprite.texture:
+		sprite.scale = Vector2(1 + pulse, 1 - pulse) * (TALL / sprite.texture.get_height())
+	sprite.rotation = sin(t * 0.9) * 0.05 + swing * 0.14 * sin(chime) + current * 0.045
+	mat.set_shader_parameter("swing", swing + current * 0.6)
 	mat.set_shader_parameter("ember", Vector3(0.2, 0.5, 0.45) * ring_t)
 	light.energy = 0.45 + ring_t * 0.9 + sin(t * 2.3) * 0.06

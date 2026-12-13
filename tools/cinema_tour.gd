@@ -123,7 +123,7 @@ func _interrupt() -> void:
 	_check(await _until(func(): return Game.staged and game.speech.active), "pause setup")
 	game.hud._set_paused(true)
 	_check(game.get_tree().paused, "pause in dialogue")
-	game.hud._activate(7)
+	game.hud.pause_layer._activate("leave", 0)
 	await d.wait(0.6)
 	_check(game.title != null and not Game.talking and not game.speech.active and not Game.flags.maren_witnessed, "abandon dialogue")
 	game.title.queue_free()

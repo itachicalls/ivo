@@ -30,6 +30,7 @@ var shards := 3
 var shard_fill := 0.0
 var shake_enabled := true
 var music_enabled := true
+var levels := {"Music": 100, "Air": 100, "Sfx": 100}
 var force_touch := false
 var revising := false
 ## Someone is speaking, or a scene is being played out. Either way the keeper waits.

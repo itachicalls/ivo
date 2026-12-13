@@ -31,10 +31,11 @@ var dash_from := 0.0
 var dash_to := 0.0
 var turn := 0
 var t := 0.0
-var fit := 1.0
+var hand := Vector2.ZERO
+var settling := 0.0
 var swell := 0.0
 var tall := TALL
-var sprite: Sprite2D
+var sprite: PaintRig.Plate
 var mat: ShaderMaterial
 var glow: PointLight2D
 var moth: Sprite2D
@@ -43,17 +44,9 @@ func _ready() -> void:
 	z_index = 6
 	home = position.x
 	Art.contact(self, 132.0)
-	sprite = Sprite2D.new()
-	if ResourceLoader.exists(Art.DRAFT):
-		sprite.texture = load(Art.DRAFT)
-		fit = TALL / sprite.texture.get_height()
-		sprite.scale = Vector2(fit, fit)
-		sprite.centered = false
-		sprite.offset = Vector2(-sprite.texture.get_width() * 0.5, -sprite.texture.get_height())
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/hem.gdshader")
-	mat.set_shader_parameter("hem", 0.66)
-	sprite.material = mat
+	sprite = PaintRig.Plate.new(Art.DRAFT, TALL, PaintRig.Plate.Cut.COAT, Vector2(0.5, 0.92))
+	mat = sprite.mat
+	mat.set_shader_parameter("hand", Vector4(0.53, 0.55, 0.25, 0.22))
 	add_child(sprite)
 	glow = PointLight2D.new()
 	glow.color = Color("f0d0a0")
@@ -73,6 +66,7 @@ func _ready() -> void:
 		add_child(moth)
 	if bool(Game.flags.get("draft_done", false)):
 		done = true
+		settling = 1.0
 		kept = bool(Game.flags.get("draft_kept", false))
 		state = "still" if kept else "gone"
 		if kept:
@@ -264,35 +258,49 @@ func _grab(keeper: Node2D) -> void:
 
 func _show(delta: float, mouth: float) -> void:
 	swell = lerpf(swell, mouth, 1.0 - exp(-10.0 * delta))
+	if done:
+		settling = minf(1.0, settling + delta * 1.45)
 	if sprite:
+		var fade := smoothstep(0, 1, settling) if done and not kept else 0.0
 		var wide := 1.0 + swell * 0.14
-		var high := 1.0 - swell * 0.08 + sin(t * 2.0) * 0.012
+		var high := 1.0 - swell * 0.08 + sin(t * 2.0) * 0.012 * (1 - fade)
 		if state == "winded":
 			high = 0.9 + sin(t * 9.0) * 0.02
-		sprite.scale = Vector2(fit * wide * face, fit * high)
+		if fade < 1:
+			sprite.scale.x = sprite.facing(face, delta, 0.18) * wide
+		sprite.scale.y = high - 0.26 * fade
 		var lean := 0.0
+		var reach := Vector2(2 * sin(t * 2.8), 0)
+		var hem := sin(t * 2.3) * 2
 		match state:
 			"inhale":
-				lean = -0.16
+				lean = -0.16 * smoothstep(0, 0.66, 0.8 - timer)
+				reach = Vector2(8, -10)
 			"wail":
 				lean = 0.12 + sin(t * 40.0) * 0.02
+				reach = Vector2(-14, -6 + sin(t * 15) * 4)
+				hem = -11 + sin(t * 17) * 4
 			"reach":
 				lean = -0.1
+				reach = Vector2(12, -14) * smoothstep(0, 0.48, 0.55 - timer)
 			"dash":
 				lean = 0.22
+				reach = Vector2(21, -13)
+				hem = timer * -52
 			"winded":
-				lean = -0.2
-		sprite.rotation = lerpf(sprite.rotation, lean * face, 1.0 - exp(-9.0 * delta))
-		# Her painted feet end above the transparent skirt of the plate.
-		sprite.position.y = 27.0 + sin(t * 1.6) * 2.0
+				lean = -0.2 * smoothstep(0, 0.75, timer)
+				reach.y = 8 + 5 * sin(t * 9)
+			"still":
+				lean = 0.06 * sin(settling * PI)
+		hand = hand.lerp(reach, 1.0 - exp(-16 * delta))
+		var chin := Vector2(9 * swell - flash * 12, 8 * calm + 18 * fade - 5 * swell)
+		sprite.bend(chin, hand * (1 - fade), Vector2(hem, 0) * (1 - fade), Vector2(hem * 0.5, 0) * (1 - fade))
+		sprite.rotation = lerpf(sprite.rotation, (lean - flash * 0.18) * face, 1.0 - exp(-9.0 * delta))
 		if not done:
 			sprite.modulate = Color.WHITE.lerp(Color(1.25, 1.15, 0.9), calm)
 		elif kept:
 			sprite.modulate = sprite.modulate.lerp(Color(1.12, 1.06, 0.96), 1.0 - exp(-2.0 * delta))
 	if mat:
-		var busy := 1.0 if state == "wail" or state == "dash" else 0.25
-		mat.set_shader_parameter("sway", t * (1.0 + busy * 4.0))
-		mat.set_shader_parameter("stride", sin(t * 5.0) * busy)
 		mat.set_shader_parameter("flash", flash)
 		mat.set_shader_parameter("ember", Vector3(0.25, 0.2, 0.08) * calm if not done else (Vector3(0.12, 0.1, 0.04) if kept else Vector3.ZERO))
 	if glow and (not done or kept):

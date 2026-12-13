@@ -14,8 +14,9 @@ var fruit: Sprite2D
 var fruit_mat: ShaderMaterial
 var tip_light: PointLight2D
 var moth: Sprite2D
-var segments: Array[Sprite2D] = []
-var link_h: Array[float] = []
+const Flex := preload("res://scripts/props/flex.gd")
+var flex := Flex.new()
+var stem: MeshInstance2D
 ## How much of the swing's speed goes with the rider when it lets go. A vine only
 ## sets him down; a ring of gold throws him.
 var fling := 0.12
@@ -28,8 +29,6 @@ var hang := 96.0
 var pull := 1.05
 var pump := 1.4
 var kick := 0.55
-
-const LINKS := 8
 
 func _ready() -> void:
 	add_to_group("vine")
@@ -54,23 +53,12 @@ func _ready() -> void:
 
 # The painted parts: the line, and what hangs at the end of it.
 func _build() -> void:
-	var tex: Texture2D = load(Art.VINE) if ResourceLoader.exists(Art.VINE) else null
-	# Cut one continuous painted stem into the existing bending rig. Eight
-	# whole stems scaled to link height used to disappear at phone scale.
-	for i in LINKS:
-		var link := Sprite2D.new()
-		if tex:
-			link.texture = tex
-			var strip := tex.get_height() * 0.68 / LINKS
-			link.region_enabled = true
-			link.region_rect = Rect2(0, i * strip, tex.get_width(), strip + 2.0)
-			var s := length / (strip * LINKS)
-			link.scale = Vector2(s * 0.47, s * 1.085)
-			link.modulate = Color(1.32, 1.34, 1.26)
-		link.centered = true
-		segments.append(link)
-		link_h.append(absf(link.scale.y))
-		add_child(link)
+	if ResourceLoader.exists(Art.VINE):
+		var tex: Texture2D = load(Art.VINE)
+		var width := tex.get_width() * length * 0.47 / (tex.get_height() * 0.68)
+		stem = Flex.stem(tex, Vector2(width, length), Vector2(0, 0.68))
+		stem.modulate = Color(1.32, 1.34, 1.26)
+		add_child(stem)
 	fruit = Sprite2D.new()
 	if ResourceLoader.exists(Art.FRUIT):
 		fruit.texture = load(Art.FRUIT)
@@ -178,21 +166,18 @@ func _rope_distance(point: Vector2) -> float:
 	var u := clampf((point - a).dot(along) / denom, 0.15, 1.0)
 	return point.distance_to(a + along * u)
 
+func _pose_line(delta: float, tip: Vector2) -> void:
+	flex.step(delta, -angle, -ang_vel, 0.4 if rider else 1.0)
+	if stem:
+		stem.position = tip * 0.5
+		stem.rotation = -angle
+		stem.material.set_shader_parameter("bend", flex.curve())
+	fruit.rotation = -angle + flex.tilt
+
 func _pose(delta: float) -> void:
 	var tip := Vector2(sin(angle), cos(angle)) * length
-	var side := Vector2(cos(angle), -sin(angle))
-	var bow := clampf(ang_vel, -1.4, 1.4) * length * 0.028
-	for i in segments.size():
-		var u := (float(i) + 0.5) / float(segments.size())
-		var p := tip * u + side * sin(u * PI) * bow
-		segments[i].position = p
-		var tangent := tip + side * (bow * PI * cos(u * PI))
-		if tangent.length_squared() > 0.001:
-			segments[i].rotation = tangent.angle() - PI * 0.5
-		var wind := 0.96 + sin(phase * 2.0 + u * 5.0) * 0.05
-		segments[i].scale.y = link_h[i] * wind
+	_pose_line(delta, tip)
 	fruit.position = tip
-	fruit.rotation = clampf(ang_vel, -1.0, 1.0) * 0.18
 	tip_light.position = tip
 	var near := 0.0
 	var body := get_tree().get_first_node_in_group("player") as Node2D
