@@ -19,7 +19,13 @@ var help_label: Label
 var menu_rows: Array[Label] = []
 var menu_index := 0
 var help_open := false
+## The same page the help uses, showing the pressed pages instead.
+var pages_open := false
 var cloak_open := false
+var card: Control
+var card_numeral: Label
+var card_place: Label
+var card_tween: Tween
 const GLYPH := 150.0
 const RING_SIZE := 250.0
 const REACH := 108.0
@@ -261,13 +267,13 @@ func _pause() -> void:
 	pause_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pause_layer)
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.015, 0.07, 0.72)
+	dim.color = Color(0.04, 0.015, 0.07, 0.86)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pause_layer.add_child(dim)
 	pause_title = _label("The breath holds.", 60, Vector2.ZERO)
 	pause_layer.add_child(pause_title)
-	for _i in 8:
+	for _i in 9:
 		var row := _label("", 36, Vector2.ZERO)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pause_layer.add_child(row)
@@ -382,6 +388,10 @@ func _process(delta: float) -> void:
 		thread.visible = plain
 	if ledger:
 		ledger.visible = plain
+	if card:
+		card.visible = plain and not pause_layer.visible
+		if card.modulate.a > 0.01:
+			_seat_card()
 	if Input.is_action_just_pressed("pause") and plain:
 		if not pause_layer.visible:
 			_set_paused(true)
@@ -429,6 +439,8 @@ func _menu_text(i: int) -> String:
 			return "The names"
 		6:
 			return "The cloak"
+		8:
+			return "The pages    %d of %d" % [Pages.count(), Pages.ORDER.size()]
 		_:
 			return "Return to the title"
 
@@ -447,16 +459,25 @@ func _layout_menu() -> void:
 		title_h = Handset.dip(40.0)
 	_place(pause_title, Vector2(mid.x - wide * 0.5, box.position.y + (Handset.dip(16.0) if Handset.on else 28.0)), wide, title_h)
 	# Resume sits on the center of the screen, so a touch there still wakes the breath.
-	var slots := [1, 0, 2, 3, 4, 5, 6, 7]
+	# The pages sit just above the way out, which stays last.
+	var slots := [1, 0, 2, 3, 4, 5, 6, 8, 7]
+	var shown := 9
 	if cloak_open:
-		slots = [0, 1, 2, 3, 4, 5, 6, 7]
+		slots = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+		shown = 5
 	var step := 46.0 if box.size.y < 980.0 else 54.0
 	if Handset.on:
 		step = maxf(step, Handset.dip(46.0))
+	var hint_lift := Handset.dip(44.0) if Handset.on else 64.0
+	# Every row stays between the title and the hint, however short the screen is.
+	var top := box.position.y + (Handset.dip(16.0) if Handset.on else 28.0) + title_h + 6.0
+	var bottom := box.end.y - hint_lift - 4.0
+	step = minf(step, (bottom - top) / float(shown))
+	var first := mid.y - 26.0 - step
+	first = clampf(first, top, maxf(top, bottom - step * float(shown)))
 	for i in menu_rows.size():
 		var slot: int = slots[i]
-		_place(menu_rows[i], Vector2(mid.x - wide * 0.5, mid.y - 26.0 + (float(slot) - 1.0) * step), wide, step)
-	var hint_lift := Handset.dip(44.0) if Handset.on else 64.0
+		_place(menu_rows[i], Vector2(mid.x - wide * 0.5, first + float(slot) * step), wide, step)
 	_place(pause_hint, Vector2(mid.x - wide * 0.5, box.end.y - hint_lift), wide, Handset.dip(32.0) if Handset.on else 48.0)
 	_place(help_label, Vector2(box.position.x + 36.0, box.position.y + 36.0), box.size.x - 72.0, box.size.y - 96.0)
 
@@ -480,7 +501,10 @@ func _refresh_menu() -> void:
 			row_size = int(Handset.dip(22.0 if hot else 18.0))
 		row.add_theme_font_size_override("font_size", row_size)
 	if help_open:
-		help_label.text = _help_text(by_hand)
+		if pages_open:
+			help_label.text = Pages.journal() + "\n\n" + ("A touch closes this page." if by_hand else "E or Esc closes this page.")
+		else:
+			help_label.text = _help_text(by_hand)
 	else:
 		if cloak_open:
 			var loose := "A thread is loose." if Game.craft_points > 0 else "The cloak is still gathering."
@@ -510,6 +534,71 @@ func _help_text(by_hand: bool) -> String:
 		"",
 		close,
 	])
+
+## Moves the mark one row up or down the list as it is drawn, top to bottom.
+func _step_menu(way: int) -> void:
+	var order: Array[int] = [0, 1, 2, 3, 4]
+	if not cloak_open:
+		order = [1, 0, 2, 3, 4, 5, 6, 8, 7]
+	var at := order.find(menu_index)
+	if at < 0:
+		at = 0
+	menu_index = order[posmod(at + way, order.size())]
+	AudioBed.play("ui_move")
+
+## The name of a country, shown once, the first time the keeper walks into it.
+func chapter(numeral: String, place: String) -> void:
+	if card == null:
+		card = Control.new()
+		card.set_anchors_preset(Control.PRESET_FULL_RECT)
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.modulate.a = 0.0
+		add_child(card)
+		move_child(card, pause_layer.get_index())
+		card_numeral = _label("", 34, Vector2.ZERO)
+		card_numeral.add_theme_color_override("font_color", Color(0.94, 0.76, 0.48, 0.9))
+		card.add_child(card_numeral)
+		card_place = _label("", 76, Vector2.ZERO)
+		card_place.add_theme_color_override("font_color", Color("fff1d6"))
+		card.add_child(card_place)
+		if ResourceLoader.exists("res://assets/fonts/CormorantGaramond-Italic.ttf"):
+			card_place.add_theme_font_override("font", load("res://assets/fonts/CormorantGaramond-Italic.ttf"))
+		for label: Label in [card_numeral, card_place]:
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			label.add_theme_color_override("font_shadow_color", Color(0.1, 0.03, 0.12, 0.9))
+			label.add_theme_constant_override("shadow_offset_x", 0)
+			label.add_theme_constant_override("shadow_offset_y", 3)
+			label.add_theme_constant_override("shadow_outline_size", 14)
+	card_numeral.text = numeral
+	card_place.text = place
+	_seat_card()
+	if card_tween and card_tween.is_valid():
+		card_tween.kill()
+	card.modulate.a = 0.0
+	card_tween = create_tween()
+	card_tween.tween_interval(0.9)
+	card_tween.tween_property(card, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE)
+	card_tween.tween_interval(2.6)
+	card_tween.tween_property(card, "modulate:a", 0.0, 1.8).set_trans(Tween.TRANS_SINE)
+
+func _seat_card() -> void:
+	if card == null:
+		return
+	var box := Handset.content()
+	var wide := box.size.x - 48.0
+	var big := 76
+	var small := 34
+	if Handset.on:
+		big = int(Handset.dip(34.0))
+		small = int(Handset.dip(17.0))
+	# A long name on a narrow screen is brought down until it sits on one line.
+	big = mini(big, int(wide / (maxf(8.0, float(card_place.text.length())) * 0.42)))
+	card_place.add_theme_font_size_override("font_size", big)
+	card_numeral.add_theme_font_size_override("font_size", small)
+	var y := box.position.y + box.size.y * 0.24
+	_place(card_numeral, Vector2(box.position.x + 24.0, y), wide, float(small) * 1.5)
+	_place(card_place, Vector2(box.position.x + 24.0, y + float(small) * 1.5), wide, float(big) * 1.4)
 
 func _row_at(at: Vector2) -> int:
 	for i in menu_rows.size():
@@ -550,6 +639,10 @@ func _activate(i: int) -> void:
 			_set_paused(false)
 		1:
 			help_open = true
+			pages_open = false
+		8:
+			help_open = true
+			pages_open = true
 		2:
 			Game.shake_enabled = not Game.shake_enabled
 			SaveGame.write_save()
@@ -588,14 +681,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if key == KEY_E or key == KEY_ENTER or key == KEY_SPACE or key == KEY_Z:
 				help_open = false
 			return
-		var span := 5 if cloak_open else menu_rows.size()
 		match key:
 			KEY_UP, KEY_W:
-				menu_index = posmod(menu_index - 1, span)
-				AudioBed.play("ui_move")
+				_step_menu(-1)
 			KEY_DOWN, KEY_S:
-				menu_index = posmod(menu_index + 1, span)
-				AudioBed.play("ui_move")
+				_step_menu(1)
 			KEY_E, KEY_ENTER, KEY_SPACE, KEY_Z:
 				_activate(menu_index)
 			KEY_1:

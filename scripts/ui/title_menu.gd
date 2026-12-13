@@ -159,6 +159,12 @@ func _fill() -> void:
 		_:
 			heading.text = "Ivo and the Glass Orchard"
 			sub.text = "a held breath"
+			# The endings this machine has seen, named only once they have been reached.
+			if not SaveGame.endings.is_empty():
+				var reached := PackedStringArray()
+				for which: String in ["spoken", "tended", "shared"]:
+					reached.append(which.capitalize() if which in SaveGame.endings else "·  ·  ·")
+				note_lines = PackedStringArray(["", "Endings reached, %d of 3:    %s" % [SaveGame.endings.size(), "     ".join(reached)]])
 			if SaveGame.has_save():
 				items.append(["continue", "Continue"])
 			items.append(["begin", "Begin" if not SaveGame.has_save() else "Begin again"])
@@ -318,11 +324,16 @@ func _layout() -> void:
 		sub.size = Vector2.ZERO
 	y += gap_before_rows * fit
 	body.size = Vector2.ZERO
+	# On the first page the note is a quiet mark under the list. Everywhere else it is the page.
+	var under := page == "root"
+	var notes_y := y + step * rows.size() if under else y
 	for i in notes.size():
-		_place(notes[i], mid_x, y + note_h * i, note_h, note_font, wide)
+		_place(notes[i], mid_x, notes_y + note_h * i, note_h, note_font, wide)
 		if i < note_lines.size():
 			notes[i].text = note_lines[i]
-	y += notes_h
+		notes[i].modulate.a = 0.72 if under else 1.0
+	if not under:
+		y += notes_h
 	for i in rows.size():
 		_place(rows[i], mid_x, y + step * i, step, dim_size, wide)
 	var hint_y := origin.y + outer_h + 8.0

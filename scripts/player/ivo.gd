@@ -578,12 +578,19 @@ func _blocked(from: Vector2) -> bool:
 	Game.add_trauma(0.08)
 	Game.set_flag("hands_answered")
 	parry_landed = beaming
+	# Once the Salt Theater has taught it, a blow caught with the lantern lit goes back where it came from.
+	var glass := beaming and bool(Game.flags.get("parry", false))
+	if glass:
+		AudioBed.play("mirror", -4.0)
+		Fx.ring(get_parent(), global_position + Vector2(facing * 50.0, -96), 340.0, Color(0.7, 1.4, 1.3, 0.85), 0.4)
 	for n in get_tree().get_nodes_in_group("foe"):
 		if n == null or not n.has_method("receive_hit"):
 			continue
 		var at := (n as Node2D).global_position
 		if at.distance_to(from) < 80.0 and at.distance_to(global_position) < 220.0:
 			n.receive_hit(global_position, 0)
+			if glass and is_instance_valid(n) and not n.is_queued_for_deletion():
+				n.receive_hit(global_position, 1)
 	return true
 
 # What he is standing on, when the thing under him says (a root, a held reflection).

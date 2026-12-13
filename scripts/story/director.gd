@@ -37,6 +37,7 @@ var idle := 0.0
 var t := 0.0
 var since := 9.0
 var held_stage := false
+var lift: Tween
 var regular: Font
 var italic: Font
 
@@ -177,6 +178,8 @@ func panels(list: Array) -> void:
 	shots = list
 	shot_i = -1
 	mode = "panels"
+	if lift and lift.is_valid():
+		lift.kill()
 	root.visible = true
 	root.modulate.a = 0.0
 	words.text = ""
@@ -243,10 +246,13 @@ func _panels_gone() -> void:
 	Game.staged = held_stage
 	# Whoever was waiting sets the world up now, behind the dark, before it lifts.
 	panels_done.emit()
-	var tw := create_tween()
-	tw.tween_interval(0.25)
-	tw.tween_property(root, "modulate:a", 0.0, 0.9)
-	tw.tween_callback(func() -> void:
+	# An ending goes straight from its last painting to the names, and the dark stays up between.
+	if mode != "":
+		return
+	lift = create_tween()
+	lift.tween_interval(0.25)
+	lift.tween_property(root, "modulate:a", 0.0, 0.9)
+	lift.tween_callback(func() -> void:
 		if mode == "":
 			root.visible = false
 	)
@@ -364,15 +370,23 @@ func credits() -> void:
 		voice.hush()
 	mode = "credits"
 	lock = 1.2
+	if lift and lift.is_valid():
+		lift.kill()
+	# If a painting has only just left, the dark is already up and the sky comes in over it.
+	var dark := root.visible and root.modulate.a > 0.9
 	root.visible = true
-	root.modulate.a = 0.0
+	if not dark:
+		root.modulate.a = 0.0
 	words.text = ""
 	pool.modulate.a = 0.0
 	moth.modulate.a = 0.0
 	pass_label.text = _pass_text()
 	var plate := plates[plate_i]
 	plate.texture = load(Art.SKY) if ResourceLoader.exists(Art.SKY) else null
-	plate.modulate = Color(0.62, 0.58, 0.78, 1.0)
+	plate.modulate = Color(0.62, 0.58, 0.78, 0.0 if dark else 1.0)
+	if dark:
+		var sky_in := create_tween()
+		sky_in.tween_property(plate, "modulate:a", 1.0, 1.4)
 	plates[1 - plate_i].modulate.a = 0.0
 	plate_from[plate_i] = 1.0
 	plate_to[plate_i] = 1.12

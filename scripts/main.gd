@@ -180,7 +180,7 @@ func _go(room_id: String, entrance: String, override: Vector2 = Vector2(-99999, 
 		cinder.global_position = pos
 	var camera := player.get_node("Camera") as GameCamera
 	camera.limit_left = 0
-	camera.limit_top = -600
+	camera.limit_top = int(current.view_top)
 	camera.limit_right = int(current.room_size.x)
 	camera.limit_bottom = int(current.room_size.y)
 	camera.reset_smoothing()
@@ -190,6 +190,11 @@ func _go(room_id: String, entrance: String, override: Vector2 = Vector2(-99999, 
 	player.led = false
 	if room_id != "nursery" and bool(Game.flags.get("lent_burst", false)):
 		Game.set_flag("lent_burst", false)
+	# The first step into a country names it, once.
+	var region := str(Pages.REGION.get(current.room_id, ""))
+	if region != "" and hud and not bool(Game.flags.get("card_" + region, false)):
+		Game.set_flag("card_" + region)
+		hud.chapter(str(Pages.NUMERAL[region]), str(Pages.PLACE[region]))
 	camera.frame(current.view_zoom, current.view_lift)
 	camera.reset_smoothing()
 	AudioBed.set_room(current.room_id)
@@ -1161,7 +1166,7 @@ func _ink_holds() -> String:
 			moths.append(n)
 		elif n is MarginHound and hound == null:
 			hound = n
-		elif n is Interactable and (n as Interactable).voice == "letter":
+		elif n is Interactable and not (n is PressedPage) and (n as Interactable).voice == "letter":
 			page = n
 	if blots.size() < 3:
 		return "the ink page is missing its animals, found %d" % blots.size()
@@ -1320,18 +1325,97 @@ func _rest_of_the_book() -> String:
 	player.global_position = scene.global_position + Vector2(-90, -4)
 	player.velocity = Vector2.ZERO
 	player.facing = 1.0
+	player.guard_pool = 1.0
 	Input.action_press("guard")
 	Input.action_press("lantern")
 	for _i in 8:
 		await get_tree().physics_frame
 	var hp := Game.health
+	# One caught line staggers the scene. It takes three before there is no scene left.
 	scene.strike_now()
+	if scene.broken or scene.catches != 1:
+		Input.action_release("guard")
+		Input.action_release("lantern")
+		return "one caught line should stagger the scene, and it counted %d" % scene.catches
+	for _n in 2:
+		for _i in 3:
+			await get_tree().physics_frame
+		scene.strike_now()
 	Input.action_release("guard")
 	Input.action_release("lantern")
 	if not scene.broken or not bool(Game.flags.get("parry", false)):
 		return "the cloak and the lantern did not catch the line"
 	if Game.health < hp:
 		return "the caught line still landed"
+	# The hall of record: a lamp that reads, a quiet step it cannot, and three seals.
+	_go("ribs", "default")
+	player.iframe = 99999.0
+	var clerk: Registrar = null
+	var seals: Array[WaxSeal] = []
+	for n in current.get_children():
+		if n is Registrar:
+			clerk = n
+		elif n is WaxSeal:
+			seals.append(n)
+	if clerk == null or seals.size() != 3:
+		return "the hall of record is missing its clerk or its seals, found %d" % seals.size()
+	# The cloak comes down first: the last room left it raised.
+	for _i in 4:
+		await get_tree().physics_frame
+	player.global_position = Vector2(clerk.gaze_x, current.ground_y - 4.0)
+	player.velocity = Vector2.ZERO
+	if not clerk.reads(player):
+		return "the lamp did not read a keeper standing in it"
+	player.guard_pool = 1.0
+	Input.action_press("guard")
+	var unread := false
+	for _i in 20:
+		await get_tree().physics_frame
+		player.velocity.x = 0.0
+		player.global_position.x = clerk.gaze_x
+		if player.is_quiet() and not clerk.reads(player):
+			unread = true
+			break
+	Input.action_release("guard")
+	if not unread:
+		return "the lamp still read a quiet step"
+	seals[0].receive_hit(seals[0].global_position + Vector2(-60, 0), 1)
+	seals[0].receive_hit(seals[0].global_position + Vector2(-60, 0), 1)
+	seals[1].receive_beam(2.0)
+	if clerk.folded:
+		return "the record closed with a seal still on it"
+	seals[2].receive_beam(2.0)
+	if not clerk.folded or not bool(Game.flags.get("registrar", false)):
+		return "three open seals did not close the record"
+	# The Draft: a reach turned by the cloak leaves her winded, and light held on her then keeps her.
+	_go("nursery", "default")
+	player.iframe = 99999.0
+	var sister: DraftDaughter = null
+	for n in current.get_children():
+		if n is DraftDaughter:
+			sister = n
+	if sister == null:
+		return "the nursery has no draft"
+	sister.receive_beam(1.0)
+	if sister.done:
+		return "the draft was kept before she was winded"
+	player.global_position = sister.global_position + Vector2(-70, -4)
+	player.velocity = Vector2.ZERO
+	player.facing = 1.0
+	player.guard_pool = 1.0
+	Input.action_press("guard")
+	for _i in 8:
+		await get_tree().physics_frame
+	sister._grab(player)
+	Input.action_release("guard")
+	if sister.state != "winded":
+		return "the cloak did not turn the draft's reach, she is %s" % sister.state
+	var kept_before := Game.calmed
+	sister.receive_beam(2.0)
+	if not sister.done or not sister.kept or Game.calmed != kept_before + 1 or not bool(Game.flags.get("draft_done", false)):
+		return "light held on the winded draft did not keep her"
+	if not sister.ready_to_speak():
+		return "the kept draft has nothing to say"
 	_go("nursery", "default")
 	player.iframe = 99999.0
 	var nursery := current as NurseryRoom
@@ -1340,10 +1424,9 @@ func _rest_of_the_book() -> String:
 	nursery._borrow()
 	if not bool(Game.flags.get("lend", false)) or not bool(Game.flags.get("lent_burst", false)):
 		return "the borrower did not take the second leap"
-	var road: StaticBody2D = null
-	for n in get_tree().get_nodes_in_group("lent_path"):
-		road = n as StaticBody2D
-	if road == null or road.collision_layer == 0:
+	# The room before this one is still leaving the tree, so the road is asked of this room.
+	var road: StaticBody2D = nursery.path
+	if road == null or not road.is_in_group("lent_path") or road.collision_layer == 0:
 		return "the lent road did not appear"
 	player.global_position = road.global_position + Vector2(400, -40)
 	player.velocity = Vector2.ZERO
@@ -1360,6 +1443,15 @@ func _rest_of_the_book() -> String:
 	var canopy := current as CanopyRoom
 	if canopy == null:
 		return "the canopy did not build"
+	# The stage is kept after each ending here, so the next one can be played on it.
+	canopy.curtain = false
+	var top := Vector2(1560, canopy.ground_y - CanopyRoom.HIGH - 4.0)
+	player.global_position = top
+	player.velocity = Vector2.ZERO
+	for _i in 30:
+		await get_tree().physics_frame
+	if Game.revising or not player.is_on_floor() or absf(player.global_position.y - top.y) > 40.0:
+		return "the root under the eye did not hold the keeper, at %s" % player.global_position
 	await _clear_stage()
 	canopy._end_tended()
 	if await _skip_panels() != "" or not bool(Game.flags.get("ending_tended", false)):
@@ -1383,6 +1475,49 @@ func _rest_of_the_book() -> String:
 	Input.action_release("lantern")
 	Input.action_release("move_left")
 	Input.action_release("move_right")
+	return await _routes_hold()
+
+# Every leap the later rooms ask for, made with one jump from the edge of one surface onto the
+# next. The weather is rested and the drifting roots are held where a keeper would wait for them.
+func _routes_hold() -> String:
+	for id: String in ["ribs", "salt", "nursery", "canopy"]:
+		_go(id, "default")
+		player.iframe = 99999.0
+		for _i in 4:
+			await get_tree().physics_frame
+		for n in current.get_children():
+			if n is WindGust:
+				(n as WindGust).set_physics_process(false)
+		var steps: Array[Dictionary] = current.route
+		if steps.size() < 2:
+			return "%s has no path marked" % id
+		for i in range(1, steps.size()):
+			var a: Dictionary = steps[i - 1]
+			var b: Dictionary = steps[i]
+			if not bool(b["hop"]):
+				continue
+			var from_body := a["body"] as DriftLedge
+			var to_body := b["body"] as DriftLedge
+			if from_body != null and from_body == to_body:
+				continue
+			for pose: Dictionary in [a, b]:
+				var body := pose["body"] as DriftLedge
+				if body:
+					body.set_physics_process(false)
+					body.position = body.origin + (pose["offset"] as Vector2)
+			var p: Vector2 = a["at"]
+			var q: Vector2 = b["at"]
+			var way := signf(q.x - p.x)
+			if way == 0.0:
+				way = 1.0
+			player.global_position = Vector2(p.x + way * (float(a["half"]) - 26.0), p.y - 4.0)
+			player.velocity = Vector2.ZERO
+			for _i in 12:
+				await get_tree().physics_frame
+			if Game.revising or not player.is_on_floor():
+				return "%s: nothing to stand on at step %d, at %s" % [id, i - 1, player.global_position]
+			if not await _hop_to(q.x - way * float(b["half"]) * 0.4, q.y):
+				return "%s: one leap does not reach step %d, he is at %s and wanted %s" % [id, i, player.global_position, q]
 	return ""
 
 func _clear_stage() -> void:
@@ -1397,15 +1532,60 @@ func _clear_stage() -> void:
 	Game.staged = false
 
 func _skip_panels() -> String:
+	# An ending is its paintings and then the names. Both are passed over, and the stage is let go.
 	var saw := false
-	for _i in 180:
+	var named := false
+	for _i in 600:
 		await get_tree().physics_frame
 		if director and director.mode == "panels":
 			saw = true
 			director.skip()
+		elif director and director.mode == "credits":
+			named = true
+			director.skip()
 		if saw and director.mode == "" and not Game.staged:
-			return ""
+			return "" if named else "the ending closed without the names"
 	return "the ending would not close"
+
+# The parts of the book a walk through the rooms does not show: the title once endings are
+# known, a country's name card, the pause and its pages, and each painting of the three endings.
+func _tour_finale() -> void:
+	SaveGame.endings.assign(["spoken", "shared"])
+	_show_title()
+	await get_tree().create_timer(0.6).timeout
+	await _snap("title_endings")
+	SaveGame.endings.clear()
+	if title:
+		title.queue_free()
+		title = null
+	running = true
+	_go("canopy", "default")
+	speech.hush()
+	await get_tree().create_timer(3.0).timeout
+	await _snap("card")
+	for id: String in ["orchard", "ink", "salt"]:
+		Game.set_flag("page_" + id)
+	hud._set_paused(true)
+	await get_tree().create_timer(0.3).timeout
+	await _snap("pause")
+	hud._activate(8)
+	hud._refresh_menu()
+	await get_tree().create_timer(0.3).timeout
+	await _snap("pages")
+	hud._set_paused(false)
+	var cards := [
+		["end_voice", Art.PANEL_VOICE, "The voice comes home to the throat."],
+		["end_dawn", Art.PANEL_DAWN, "It comes as a kindness. The lamps go out one at a time."],
+		["end_children", Art.PANEL_CHILDREN, "One of them was a word. Now there is the rest to learn."],
+		["end_moths", Art.PANEL_MOTHS, "The name is broken into moths."],
+		["end_rain", Art.PANEL_RAIN, "She opens only her eyes. Light rains."],
+		["end_door", Art.PANEL_DOOR, "The coat is on the hook. The door is open onto real air."],
+		["end_glass", Art.PANEL_GLASS, "The crack closes. She stays inside the glass."],
+		["end_keeper", Art.PANEL_KEEPER, "A keeper tends. A keeper does not ask."],
+		["memory_hands", Art.PANEL_HANDS, "She did not make a mouth."],
+	]
+	for one: Array in cards:
+		await _tour_card(str(one[0]), str(one[1]), str(one[2]))
 
 # One painted card from the story, or the names, held long enough to photograph and then passed over.
 func _tour_card(file: String, art: String, line: String) -> void:
@@ -1558,6 +1738,8 @@ func _tour(phone: bool) -> void:
 	if not phone and only == "":
 		await _tour_card("prologue", Art.PANEL_FIELD, "The world lay down, and has not woken.")
 		await _tour_card("credits", "", "")
+	if not phone and only == "finale":
+		await _tour_finale()
 	if phone and (only == "" or only == "conservatory"):
 		await _phone_listen()
 	if phone and (only == "" or only == "runes"):

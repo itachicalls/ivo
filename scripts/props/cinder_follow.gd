@@ -91,6 +91,22 @@ func _consider(body: Node2D) -> void:
 		"descent":
 			if x < 1700.0:
 				_offer("cinder_said_story", "*You smell like the story.")
+		# Past the hall she has one thing to say in each country, and says it once.
+		"ink":
+			if x > 700.0 and x < 1400.0:
+				_offer("cinder_said_ink", "*She read to me from this. She always stopped before the end.")
+		"ribs":
+			if x > 1150.0 and x < 1900.0:
+				_offer("cinder_said_ribs", "*It is warm in here. Like being held too hard.")
+		"salt":
+			if x > 3000.0 and x < 3500.0:
+				_offer("cinder_said_salt", "*That one has your face. It does not have your quiet.")
+		"nursery":
+			if x > 3250.0 and x < 3700.0:
+				_offer("cinder_said_nursery", "*They look like me. Nobody finished them.")
+		"canopy":
+			if x > 400.0 and x < 1100.0 and body.global_position.y > 2900.0:
+				_offer("cinder_said_canopy", "*If you say it, will I still be here?")
 
 func _offer(flag: String, line: String) -> void:
 	if Game.flags.get(flag, false):

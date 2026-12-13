@@ -13,10 +13,11 @@ func compose() -> void:
 		"from_hub": Vector2(280, g),
 		"from_ribs": Vector2(4520, g),
 	}
-	tour = [Vector2(420, g), Vector2(1200, g), Vector2(3400, g), Vector2(4100, g)]
+	tour = [Vector2(420, g), Vector2(1200, g), Vector2(2560, g - 344.0), Vector2(3400, g), Vector2(4100, g)]
 	grade(Color(0.55, 0.5, 0.78))
 	sky(Art.SKY)
 	backdrop(Art.INK_MARGIN, 0.45, 0.62, -10, 1280.0)
+	view_top = g + 26.0 - 0.62 * 1280.0 + 4.0
 	haze(0.7, g - 30.0, 0.28, 4.0, -6, 360.0, Color(0.45, 0.35, 0.7))
 	ground(-200, 1500, "ink")
 	ground(3000, 4120, "ink")
@@ -43,12 +44,21 @@ func compose() -> void:
 	hound.position = Vector2(3840, g)
 	hound.span = 140.0
 	add_child(hound)
-	var page := Interactable.new()
-	page.position = Vector2(4000, g)
-	add_child(page)
-	page.setup(Art.LETTER, 90, PackedStringArray())
-	page.source = _page_lines
-	page.voice = "letter"
+	var letter := Interactable.new()
+	letter.position = Vector2(4000, g)
+	add_child(letter)
+	letter.setup(Art.LETTER, 90, PackedStringArray())
+	letter.source = _page_lines
+	letter.voice = "letter"
+	# A desk on the near bank, and one of the folded ones on the far bank, keeping what was crossed out.
+	var desk := listenable(Art.INK_DESK, Vector2(820, g), 150.0, _desk_lines, 8.0)
+	desk.freeze()
+	var keeper_of := listenable(Art.LIBRARIAN, Vector2(3620, g), 300.0, _librarian_lines, 8.0)
+	keeper_of.bob = false
+	lamp(Vector2(3620, g - 300.0), Color("e8a060"), 0.3, 300.0)
+	# A fourth line, higher than the crossing needs, and a page pressed on it.
+	_stroke(2560, g - 340.0)
+	page("ink", Vector2(2560, g - 344.0))
 	lamp(Vector2(400, g - 280), Color("e8a060"), 0.45, 380.0)
 	lamp(Vector2(3600, g - 240), Color("c47a4a"), 0.35, 320.0)
 	checkpoint(480)
@@ -110,6 +120,23 @@ func _page_lines() -> PackedStringArray:
 	return PackedStringArray([
 		"The stroke is yours. It was always yours.",
 		"A sentence will hold, if you write it with the moths.",
+	])
+
+func _desk_lines() -> PackedStringArray:
+	return PackedStringArray([
+		"A desk, and a chair too small for whoever wrote here.",
+		"The ink was spilled on purpose.",
+	])
+
+func _librarian_lines() -> PackedStringArray:
+	if bool(Game.flags.get("sentence", false)):
+		return PackedStringArray([
+			"You write like her.",
+			"Do not tell the tall one. She already knows.",
+		])
+	return PackedStringArray([
+		"We keep what she crossed out. It is most of her.",
+		"The page at the end is not ours. It was waiting for a hand like the one that wrote it.",
 	])
 
 func _onward() -> void:

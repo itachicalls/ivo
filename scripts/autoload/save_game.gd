@@ -8,6 +8,16 @@ const SETTINGS := "user://somna_settings.json"
 # wipe constantly, so they are given their own file and never see the
 # player's.
 var path := PATH
+## The endings that have been reached on this machine, in the order they were reached.
+## They are kept with the settings, so beginning again does not forget them.
+var endings: Array[String] = []
+
+## Writes an ending down the first time it is reached.
+func note_ending(which: String) -> void:
+	if testing() or which in endings:
+		return
+	endings.append(which)
+	save_settings()
 
 func has_save() -> bool:
 	return FileAccess.file_exists(path)
@@ -107,6 +117,12 @@ func load_settings() -> void:
 	Game.shake_enabled = bool(data.get("shake", Game.shake_enabled))
 	Game.music_enabled = bool(data.get("music", Game.music_enabled))
 	Game.force_touch = bool(data.get("touch", Game.force_touch))
+	var seen: Variant = data.get("endings", [])
+	if typeof(seen) == TYPE_ARRAY:
+		endings.clear()
+		for which: Variant in seen:
+			if str(which) in ["spoken", "tended", "shared"] and not (str(which) in endings):
+				endings.append(str(which))
 
 func save_settings() -> void:
 	if testing():
@@ -115,6 +131,7 @@ func save_settings() -> void:
 		"shake": Game.shake_enabled,
 		"music": Game.music_enabled,
 		"touch": Game.force_touch,
+		"endings": endings,
 	}
 	var file := FileAccess.open(SETTINGS, FileAccess.WRITE)
 	if file:

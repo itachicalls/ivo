@@ -125,6 +125,43 @@ const EDGE_INK := "res://assets/paintings/props/ground_ink_edge.png"
 const CANDLE := "res://assets/paintings/props/candle_ink.png"
 const BOOK_STACK := "res://assets/paintings/props/book_stack.png"
 
+# The rest of the book: the floors of the later regions, what stands on them, and how it ends.
+const GROUND_RIBS := "res://assets/paintings/props/ground_ribs.png"
+const EDGE_RIBS := "res://assets/paintings/props/ground_ribs_edge.png"
+const LEDGE_RIBS := "res://assets/paintings/props/ledge_ribs.png"
+const GROUND_SALT := "res://assets/paintings/props/ground_salt.png"
+const EDGE_SALT := "res://assets/paintings/props/ground_salt_edge.png"
+const LEDGE_SALT := "res://assets/paintings/props/ledge_salt.png"
+const GROUND_NURSERY := "res://assets/paintings/props/ground_nursery.png"
+const EDGE_NURSERY := "res://assets/paintings/props/ground_nursery_edge.png"
+const LEDGE_NURSERY := "res://assets/paintings/props/ledge_nursery.png"
+const GROUND_CANOPY := "res://assets/paintings/props/ground_canopy.png"
+const EDGE_CANOPY := "res://assets/paintings/props/ground_canopy_edge.png"
+const LEDGE_CANOPY := "res://assets/paintings/props/ledge_canopy.png"
+const CANOPY_ROOTS := "res://assets/paintings/backgrounds/canopy_roots.png"
+const CANOPY_EYE_HIGH := "res://assets/paintings/backgrounds/canopy_eye_high.png"
+const REGISTRAR := "res://assets/paintings/characters/registrar.png"
+const LIBRARIAN := "res://assets/paintings/characters/quill_librarian.png"
+const STAMP := "res://assets/paintings/props/stamp.png"
+const WAX_SEAL := "res://assets/paintings/props/wax_seal.png"
+const PRESSED_PAGE := "res://assets/paintings/props/pressed_page.png"
+const INK_DESK := "res://assets/paintings/props/ink_desk.png"
+const RIBS_CABINET := "res://assets/paintings/props/ribs_cabinet.png"
+const GHOST_LIGHT := "res://assets/paintings/props/salt_ghostlight.png"
+const COSTUME_RACK := "res://assets/paintings/props/salt_rack.png"
+const CRIB := "res://assets/paintings/props/nursery_crib.png"
+const ROCKING_HORSE := "res://assets/paintings/props/nursery_horse.png"
+const SWING := "res://assets/paintings/props/canopy_swing.png"
+const PANEL_HANDS := "res://assets/paintings/panels/hands.png"
+const PANEL_VOICE := "res://assets/paintings/panels/end_voice.png"
+const PANEL_DAWN := "res://assets/paintings/panels/end_dawn.png"
+const PANEL_CHILDREN := "res://assets/paintings/panels/end_children.png"
+const PANEL_GLASS := "res://assets/paintings/panels/end_glass.png"
+const PANEL_KEEPER := "res://assets/paintings/panels/end_keeper.png"
+const PANEL_MOTHS := "res://assets/paintings/panels/end_moths.png"
+const PANEL_RAIN := "res://assets/paintings/panels/end_rain.png"
+const PANEL_DOOR := "res://assets/paintings/panels/end_door.png"
+
 const FX_SLASH := "res://assets/paintings/fx/slash.png"
 const FX_BURST := "res://assets/paintings/fx/burst.png"
 const FX_WARD := "res://assets/paintings/fx/ward.png"
@@ -159,6 +196,12 @@ static func required() -> Array[String]:
 		INK_MARGIN, RIBS_CITY, SALT_STAGE, NURSERY_ROOM, CANOPY_EYE,
 		HOUND, INK_BLOT, INK_MOTH, AUDITOR, REHEARSAL, BORROWER, DRAFT, MANNEQUIN, INK_STROKE,
 		GROUND_INK, EDGE_INK, CANDLE, BOOK_STACK,
+		GROUND_RIBS, EDGE_RIBS, LEDGE_RIBS, GROUND_SALT, EDGE_SALT, LEDGE_SALT,
+		GROUND_NURSERY, EDGE_NURSERY, LEDGE_NURSERY, GROUND_CANOPY, EDGE_CANOPY, LEDGE_CANOPY, CANOPY_ROOTS, CANOPY_EYE_HIGH,
+		REGISTRAR, LIBRARIAN, STAMP, WAX_SEAL, PRESSED_PAGE, INK_DESK, RIBS_CABINET,
+		GHOST_LIGHT, COSTUME_RACK, CRIB, ROCKING_HORSE, SWING,
+		PANEL_HANDS, PANEL_VOICE, PANEL_DAWN, PANEL_CHILDREN, PANEL_GLASS, PANEL_KEEPER,
+		PANEL_MOTHS, PANEL_RAIN, PANEL_DOOR,
 	]
 
 # Where the paint actually is inside a painting that has empty air around it.

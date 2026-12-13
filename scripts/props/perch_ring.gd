@@ -7,6 +7,8 @@ extends SwingVine
 
 var hoop: Sprite2D
 var dull := 0.0
+var perch := Rect2()
+var stood := Vector2.ZERO
 
 func _ready() -> void:
 	fling = 0.82
@@ -55,7 +57,18 @@ func learned() -> bool:
 	return bool(Game.flags.get("pendulum", false))
 
 func can_grab(_body: Node2D) -> bool:
-	return rider == null and learned()
+	if rider != null or not learned():
+		return false
+	return not perch.has_area() or perch.has_point(stood)
+
+# A ring with a perch only comes to a keeper who leapt from it, so it never plucks one out of a
+# leap he meant for somewhere else.
+func _physics_process(delta: float) -> void:
+	if perch.has_area():
+		var body := get_tree().get_first_node_in_group("player") as CharacterBody2D
+		if body and body.is_on_floor():
+			stood = body.global_position
+	super._physics_process(delta)
 
 func _glow(near: float, beat: float, delta: float) -> void:
 	var lit := 1.0 if learned() else 0.0

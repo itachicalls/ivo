@@ -110,23 +110,24 @@ Creatures quieted, not shattered, are remembered by the Somna. Shattering a Wick
 
 ### Ink Meridian
 - **Margin Hounds.** Dogs of crossed-out sentences. They follow revisions, including your deaths, and try to edit you back to the margin.
-- **Quill-Librarians.** Folded paper, too many hands, polite. They will hand you a page if you stand where a sentence used to be.
+- **Quill-Librarians.** Folded paper, too many hands, polite. They will hand you a page if you stand where a sentence used to be. One stands on the far bank, before the hound, and keeps what Aster crossed out. It is never fought.
 - **The Wet Page.** Not a creature: the river itself, which tries to complete your lantern-light into Aster's old bedtime line. Ability: **Sentence Step**, a dash that leaves temporary writing you can cross.
 
 ### City Under the Ribs
 - **Auditors.** Polite giants in black coats, faces like unused stamps. They catalogue dreams and remove what does not match the record. Ivo does not match.
 - **The Filing.** A procession that becomes a single hallway, trying to sort Ivo into "error." You are small. The city is an organ. Set pieces, not arenas. Ability: **Quiet Step**, walking unwritten. Maren's building of you is seen here, in a side chapel of memory she locked.
+- **The Registrar.** The Filing, given one body: a clerk the height of a doorway, bent over a lectern, with a lamp where an eye would be. It is never struck. The lamp sweeps the hall of record, and whatever moves like a sentence under it is stamped. A quiet step is not read. Three wax seals hold its record shut, each pinned to a cabinet. A seal can be broken with two blows or melted with held light, and each one that opens makes the lamp read faster. When the last opens, the Registrar has nothing left to file anyone under, and it bows. Melt two or more and it is counted as kept. Break them and it is counted as felled.
 
 ### Salt Theater
 - **The Unspoken Chorus.** Mannequins paused mid-gesture, salt crusted at the joints. They repeat the last rehearsal.
-- **The Rehearsal.** A perfect Ivo who can speak. It knows the line Maren feared. Fighting it is refusing a script. **Glass Parry** is learned in the footlights: catching a blow in the lantern without dropping it.
+- **The Rehearsal.** A perfect Ivo who can speak. It knows the line Maren feared. Fighting it is refusing a script. **Glass Parry** is learned in the footlights: catching a blow in the lantern without dropping it. It keeps its mark, says a line, winds, and lunges with it. A cloak alone turns the blow. A cloak with the lantern lit behind it catches the line, and the scene staggers, open. Three caught lines and there is no scene left to stage, which is counted as kept. It can also simply be broken, which takes longer and is counted as felled. Once the verb is learned, any blow caught with the lantern lit goes back where it came from.
 
 ### Nursery of Unfinished Things
-- **Borrowers.** Prototypes missing a limb, a face, a verb. On touch they take one of yours for a while: the burst, the glow, the silence.
-- **The Draft.** An earlier daughter, jealous of Cinder, more mouth than body. She is the boss and the sibling. **Lend** is the verb: give a creature one of your movements so a road exists that did not. You are diminished until the room is done. That is the point.
+- **Borrowers.** Prototypes missing a limb, a face, a verb. On touch they take one of yours for a while: the burst, the glow, the silence. The small ones that roam want the glow: one runs up, takes the oil out of the lantern, and runs off with it. Light held on one, while there is any, quiets it. One stands still and asks, and that one is given the second leap.
+- **The Draft.** An earlier daughter, jealous of Cinder, more mouth than body. She is the boss and the sibling. **Lend** is the verb: give a creature one of your movements so a road exists that did not. You are diminished until the room is done. That is the point. She waits on the far bank, at the end of the lent road. She wails, and the wail is wind; the cloak sheds it. She reaches, and what she reaches for is the glow. A reach turned aside by the cloak leaves her winded, and only then will light stay on her long enough to keep her. Kept, she stands where she chooses and can be asked. She can also be struck down. Then there is a smudge of graphite where she stood, and her lines are never heard.
 
 ### Blind Canopy
-- **No bestiary.** Wind, thin gold, the lake of the eye. A few Borrowers who made it this far and do not want a fight. Aster's attention, which is weather. The last exam is acrobatic and quiet. The choice is the ending.
+- **No bestiary.** Wind, thin gold, the lake of the eye. A few Borrowers who made it this far and do not want a fight. Aster's attention, which is weather. The last exam is acrobatic and quiet. The choice is the ending. The weather gathers, blows, and rests, and shows itself a breath before it pushes. The cloak, held, sheds it.
 
 ## Region by region
 
@@ -333,48 +334,109 @@ Whisper, once, under the moths: "A moth of the page. Hold {lantern} and the cand
 
 The verb is Sentence. On the ground, the moth-burst writes a stroke and carries him across it. The right-hand door stays shut until the page has been read.
 
+The desk on the near bank, asked:
+- "A desk, and a chair too small for whoever wrote here."
+- "The ink was spilled on purpose."
+
+The Quill-Librarian, before the page has been read:
+- "We keep what she crossed out. It is most of her."
+- "The page at the end is not ours. It was waiting for a hand like the one that wrote it."
+
+The Quill-Librarian, after:
+- "You write like her."
+- "Do not tell the tall one. She already knows."
+
+A fourth wet line hangs higher than the crossing needs. A pressed page lies on it.
+
 ### 4. The City Under the Ribs
-Marrow ivory, venous rose, auditor black, nerve-gold. Auditors file whatever moves like a sentence. A cloak held, and the feet kept slow, is not a sentence.
+Marrow ivory, venous rose, auditor black, nerve-gold. Auditors file whatever moves like a sentence. A cloak held, and the feet kept slow, is not a sentence. The chapel comes first, so the verb is learned before the tall ones are met. Past two gaps is the hall of record, where the Registrar reads.
+
+The cabinet by the door, asked:
+- "A drawer, left open. One shoe, the size of a hand."
+- "It is filed under weather."
 
 The chapel, asked:
 - "Younger hands. She builds a mask."
 - "She closes her hand on a word and will not open it."
 - "The cloak, held, and the feet kept slow. That is how a smudge is not filed."
 
+The memory, played once after the chapel has spoken, as a painting of her hands, the mask, a small cloak on a hook, and a lantern:
+- "A memory, playing without her permission."
+- "The mask first. Then the cloak. The lantern last, to keep the word in."
+- "She did not make a mouth."
+
 Whisper: "Hold {guard} and walk slowly. What was not written is not seen."
 
-The verb is Quiet Step. The far door stays shut until the chapel has been seen.
+Whisper, at the hall of record: "Three seals hold the record shut. Break one, or melt it, while the eye is elsewhere."
+
+When the last seal opens, said by the room: "The record is closed. It has no line for you."
+
+Whisper, at the far door, if the chapel was walked past: "The door is filed shut. Something behind you has not been seen."
+
+The verb is Quiet Step. The far door stays shut until the chapel has been seen and the record is closed. The salt flower does not open at the loom until both are done.
 
 ### 5. The Salt Theater
-Bone, dried rose, spotlight amber, costume purple, salt glitter. Mannequins hold the last gesture. The Rehearsal has a mouth.
+Bone, dried rose, spotlight amber, costume purple, salt glitter. Mannequins hold the last gesture in the wings. The stage is past two gaps, under a lamp that was left burning. The Rehearsal has a mouth.
 
-The Rehearsal, if asked:
+The costume rack, asked:
+- "Five small cloaks. Each one nearer to finished."
+- "The sixth hanger is empty. You are wearing it."
+
+The ghost light, asked:
+- "A lamp left burning on an empty stage."
+- "So the ones who never went on can find their marks."
+
+The Rehearsal says its lines aloud, one before each lunge, in this order, and begins again:
 - "Say it."
 - "The name is already in your mouth."
 - "She was afraid you would."
 
 Whisper, while the scene is still standing: "Keep the lantern lit and raise the cloak. Catch the line. Do not answer it."
 
+When the scene breaks, said by the room: "The scene breaks. The mouth was never yours."
+
 The verb is Glass Parry. The lantern stays lit under the cloak, and the caught line breaks the scene. The door beyond stays shut until it does.
 
 ### 6. The Nursery of Unfinished Things
-Milk, bruise, butter, unfinished graphite. A borrower takes the second leap. While it is lent, the moth-burst does not answer, and a road of milk and ink joins the two banks. Leaving the room gives the leap back.
+Milk, bruise, butter, unfinished graphite. A borrower takes the second leap. While it is lent, the moth-burst does not answer, and a road of milk and ink joins the two banks over a dark too wide to leap. Leaving the room gives the leap back. The Draft is on the far bank.
+
+The crib, asked:
+- "A crib. The mobile is moths, cut from a page."
+- "It was wound once. It is still turning."
 
 The borrower:
 - "It takes the second leap."
 - "For a while, the air will not hold you. The road will."
 
-The Draft:
+The Draft, once she has been kept, asked:
 - "Why was she allowed to finish."
 - "There is no answer that will do."
 - "Leave me the road. I will stand where I choose."
 
+If the Draft is struck down, said by the room: "A smudge of graphite where she stood. It is still warm."
+
+The rocking horse, asked:
+- "A horse with no face yet."
+- "Someone put the brush down at evening, and it is still evening."
+
 Whisper: "Listen. What you lend is gone until the room is done. That is the point."
 
-The verb is Lend. The door to the canopy stays shut until the road has been given.
+Whisper, on the far bank: "She is not a foe either. Hold {guard} when she reaches for you, then hold {lantern} on her."
+
+The verb is Lend. The door to the canopy stays shut until the road has been given and the Draft is settled, either way. The last flower does not open at the loom until both are done.
 
 ### 7. The Blind Canopy
-Near-white gold, thin blue, wind, the eye as a dark lake of sky. A climb of roots. No new verb. The three endings are acts.
+Near-white gold, thin blue, wind, the eye as a dark lake of sky. A climb of roots, some of which have not decided where to be. Two bands of weather. One ring of gold. No new verb. The three endings are acts.
+
+The swing at the bottom, asked:
+- "A swing. The ropes go up past where you can see."
+- "It is still moving. Nobody has been on it for an age."
+
+The small one on the fourth root, asked:
+- "One of the small ones. It made it this far."
+- "It does not want what you have. It wants to see how it ends."
+
+Whisper, at the first weather: "Her attention is weather. Hold {guard} and the cloak sheds it. Leap in the lull."
 
 At the bottom, the turn:
 - Whisper: "Turn away, and the glass closes. She is not asked."
@@ -386,6 +448,43 @@ At the eye, asked: "The eye is shut. It is listening."
 - Shared, only if four creatures were calmed, two syllables were brought, and Sentence, Quiet Step, Glass Parry, and Lend were all learned: "The name is broken into moths." "No throat has the whole of it." "The breath goes on, and it is nobody's."
 
 The name is printed in Spoken and nowhere else. Shared and Tended do not say it.
+
+Each ending is played as three paintings, then the names, then the title. The lines above are kept exactly, and each ending closes with lines of its own.
+
+Spoken. The eye, open, and the keeper before it: "The voice comes home to the throat." Then the name. The orchard at sunrise: "Dawn, which none of them have seen." "It comes as a kindness. The lamps go out one at a time." Two children in a field, the coat folded on the grass: "Two children, in a field with no lamps in it." "The coat is folded on the grass. No sound of wings." "One of them was a word. Now there is the rest to learn."
+
+Tended. The cracked fruit: "You turn before the eye opens." The child inside the glass, and a hand with a lantern: "The crack closes. She stays inside the glass." "She does not forgive you. She does not stop loving the smell of the story." A keeper walking the rows: "The lamps are lit. Every one of them." "A keeper tends. A keeper does not ask."
+
+Shared. The voice leaving the lantern as moths, over all seven countries: "The name is broken into moths." The eye open over the orchard, and light falling: "No throat has the whole of it." "She opens only her eyes. Light rains." The coat on its hook, and three figures at an open door: "The breath goes on, and it is nobody's." "The coat is on the hook. The door is open onto real air."
+
+The title remembers which endings have been reached, and names only those.
+
+## The pressed pages
+
+Seven pages of the bedtime story Aster never finished, each pressed with a flower and left where the path does not go. One to a region. Reading one keeps it: the pause lists them in order under "The pages", with a row of dots for each one not yet found, and the cloak learns a little. They are the only place Aster speaks for herself.
+
+- Glass Orchard, on a root over the glade's far mound: "Once there was a field, and the field had a girl in it." "She would not come in when the lamps were lit."
+- Drowned Aviary, on a perch-ledge in the cage loft: "The birds knew what to call her, and would not say it." "Birds are polite about what they love."
+- Ink Meridian, on the fourth wet line: "I wrote the day down so it could not leave." "The ink would not dry."
+- City Under the Ribs, on a high ledge the Auditors do not look at: "If I do not breathe out, it is still that evening."
+- Salt Theater, on a ledge over the wings: "I practiced goodbye on a chair." "The chair was better at it."
+- Nursery, on a ledge over the near bank: "I drew her smaller. I drew her quieter." "None of them would come in either."
+- Blind Canopy, on a root the climb does not use: "Sister, if you are reading this, you held the lamp longer than I asked." "Let it be said. I am ready to hear it wrong."
+
+With all seven kept, the pause adds: "Seven pages. A bedtime story, left unfinished so the night could not end."
+
+## Cinder, past the hall
+
+She follows into every later region and has one line in each, said once, only when she chooses:
+- Ink Meridian: "She read to me from this. She always stopped before the end."
+- City Under the Ribs: "It is warm in here. Like being held too hard."
+- Salt Theater, at the edge of the stage: "That one has your face. It does not have your quiet."
+- Nursery, on the far bank: "They look like me. Nobody finished them."
+- Blind Canopy, at the bottom of the climb: "If you say it, will I still be here?"
+
+## The names of the regions
+
+The first step into each region shows its number and its name, once: I, The Glass Orchard. II, The Drowned Aviary. III, The Ink Meridian. IV, The City Under the Ribs. V, The Salt Theater. VI, The Nursery of Unfinished Things. VII, The Blind Canopy. The hall has no card. It is home.
 
 Hub, once each later flower opens, said at the loom:
 - "A third flower. The page under it is still wet."

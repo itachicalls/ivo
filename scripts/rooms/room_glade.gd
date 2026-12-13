@@ -47,6 +47,9 @@ func compose() -> void:
 	chime(5150, 590, 420.0)
 	glints([Vector2(5060, 740), Vector2(5240, 740), Vector2(5150, 490)])
 	bramble(5560, -1.0, 3)
+	# A page of the bedtime story, on a root over the far mound. The moths, or the chime, reach it.
+	ledge(Art.LEDGE_ROOT, 5330, 490.0, 230.0)
+	page("orchard", Vector2(5330, 486.0))
 	exit_to(Rect2(-20, g - 500.0, 120, 620), "descent", "from_glade")
 	exit_to(Rect2(5880, g - 500.0, 160, 620), "tombs", "from_glade")
 	foreground()

@@ -289,11 +289,12 @@ func _next_way() -> String:
 		return "ink"
 	if bool(Game.flags.get("sentence", false)) and not bool(Game.flags.get("ribs_open", false)):
 		return "ribs"
-	if bool(Game.flags.get("quiet", false)) and not bool(Game.flags.get("salt_open", false)):
+	# A verb alone does not open the next flower. The room that taught it has to be finished.
+	if bool(Game.flags.get("quiet", false)) and bool(Game.flags.get("registrar", false)) and not bool(Game.flags.get("salt_open", false)):
 		return "salt"
 	if bool(Game.flags.get("parry", false)) and not bool(Game.flags.get("nursery_open", false)):
 		return "nursery"
-	if bool(Game.flags.get("lend", false)) and not bool(Game.flags.get("canopy_open", false)):
+	if bool(Game.flags.get("lend", false)) and bool(Game.flags.get("draft_done", false)) and not bool(Game.flags.get("canopy_open", false)):
 		return "canopy"
 	return ""
 

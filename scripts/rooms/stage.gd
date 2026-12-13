@@ -13,8 +13,13 @@ var tour: Array[Vector2] = []
 ## How wide the camera frames this room (below 1 is wider), and how far above the keeper it looks.
 var view_zoom := 1.0
 var view_lift := 0.0
+## The highest the frame may look. A room with a painted ceiling sets it to the top of the painting.
+var view_top := -600.0
 var rng := RandomNumberGenerator.new()
 var tree_count := 0
+## The leaps a room asks for, in order, so the self-check can make each one with a single jump.
+## Each entry is a place to stand: {"at", "half", "body", "offset", "hop"}.
+var route: Array[Dictionary] = []
 
 func _ready() -> void:
 	add_to_group("room")
@@ -56,6 +61,14 @@ func _kind(kind: String) -> Dictionary:
 			return {"tile": Art.GROUND_INK, "edge": Art.EDGE_INK, "walk": 280.0, "lip": 0.485, "tufts": false}
 		"aviary":
 			return {"tile": Art.GROUND_AVIARY, "edge": Art.EDGE_AVIARY, "walk": 278.0, "lip": 0.4656, "tufts": false}
+		"ribs":
+			return {"tile": Art.GROUND_RIBS, "edge": Art.EDGE_RIBS, "walk": 275.0, "lip": 0.4789, "tufts": false}
+		"salt":
+			return {"tile": Art.GROUND_SALT, "edge": Art.EDGE_SALT, "walk": 265.0, "lip": 0.4742, "tufts": false}
+		"nursery":
+			return {"tile": Art.GROUND_NURSERY, "edge": Art.EDGE_NURSERY, "walk": 262.0, "lip": 0.4984, "tufts": false}
+		"canopy":
+			return {"tile": Art.GROUND_CANOPY, "edge": Art.EDGE_CANOPY, "walk": 289.0, "lip": 0.4672, "tufts": false}
 	return {"tile": Art.GROUND_ORCHARD, "edge": Art.EDGE_ORCHARD, "walk": 258.0, "lip": 0.557, "tufts": true}
 
 # ---------------------------------------------------------------- depth
@@ -338,11 +351,11 @@ func ledge(art: String, center_x: float, surface_y: float, width: float, oneway:
 	add_child(body)
 	return body
 
-func drift_ledge(art: String, center_x: float, surface_y: float, width: float, travel: Vector2, period: float) -> DriftLedge:
+func drift_ledge(art: String, center_x: float, surface_y: float, width: float, travel: Vector2, period: float, top_frac: float = 0.16) -> DriftLedge:
 	var body := DriftLedge.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
-	_ledge_parts(body, art, width, true, 0.16)
+	_ledge_parts(body, art, width, true, top_frac)
 	body.origin = Vector2(center_x, surface_y)
 	body.travel = travel
 	body.period = period
@@ -663,6 +676,52 @@ func listenable(art: String, at: Vector2, tall: float, lines: Callable, sink: fl
 	one.setup(art, tall, PackedStringArray(), sink)
 	one.source = lines
 	return one
+
+## Marks a place on the room's path: the middle of a surface and half its width. With `hop`
+## the place is reached by one leap from the place before it; without, it is walked to.
+## A drifting root is marked twice, once where it is met and once where it is left.
+func stand(at: Vector2, half: float, hop: bool = true, body: DriftLedge = null, offset: Vector2 = Vector2.ZERO) -> void:
+	route.append({"at": at + offset, "half": half, "hop": hop, "body": body, "offset": offset})
+
+## One page of the bedtime story, set where few would walk.
+func page(id: String, at: Vector2) -> PressedPage:
+	var one := PressedPage.new()
+	one.position = at
+	add_child(one)
+	one.place(id)
+	lamp(at + Vector2(0, -60), Color("f0c27a"), 0.25, 220.0)
+	return one
+
+## A painting that stands on the floor: its foot at `x`, its height `tall`.
+func standing(path: String, x: float, tall: float, z: int = 2, flip: bool = false, y: float = -1.0, sink: float = 8.0) -> Sprite2D:
+	var floor_y := ground_y if y < 0.0 else y
+	var sprite := prop(path, Vector2(x, floor_y + sink - tall * 0.5), tall, z)
+	sprite.flip_h = flip
+	return sprite
+
+## A way onward that stays shut until `ready` says otherwise.
+func gate_to(x: float, room: String, entrance: String, ready: Callable, tall: float = 420.0, y: float = -1.0) -> void:
+	var floor_y := ground_y if y < 0.0 else y
+	var area := Area2D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(140, tall)
+	var col := CollisionShape2D.new()
+	col.shape = shape
+	col.position = Vector2(x, floor_y - tall * 0.5)
+	area.add_child(col)
+	area.body_entered.connect(func(body: Node) -> void:
+		if body.is_in_group("player") and bool(ready.call()):
+			Game.ask_travel(room, entrance)
+	)
+	add_child(area)
+
+## A line the room says to itself, in the narrator's pale voice, without stopping the keeper.
+func aside(at: Vector2, text: String, seconds: float = 3.6) -> void:
+	if Game.speech == null or Game.talking:
+		return
+	Game.speech.play(at, PackedStringArray(["#" + text]), Callable(), seconds)
 
 func whisper(flag: String, at: Vector2, text: String) -> void:
 	if Game.flags.get(flag, false) or Game.speech == null or Game.talking:

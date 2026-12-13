@@ -42,6 +42,9 @@ func compose() -> void:
 	bell(3400, g - 150.0, Vector2(200, 0), 6.4)
 	glints([Vector2(3500, g - 330.0), Vector2(3500, g - 410.0)])
 	checkpoint(3840)
+	# A page of the bedtime story, on a perch-ledge over the heron's bank.
+	ledge(Art.LEDGE_AVIARY, 2660, g - 350.0, 260.0, true, 0.1)
+	page("aviary", Vector2(2660, g - 354.0))
 	gull(4200, g - 560.0)
 	candle_cage(4420, PackedStringArray(["A choir-book, swollen with water. One verse has been cut out with a keeper's knife."]))
 	lamp(Vector2(900, g - 400.0), Color("ffc48a"), 0.35, 520.0)
