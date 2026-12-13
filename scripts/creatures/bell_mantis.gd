@@ -22,6 +22,7 @@ var blade: Area2D
 var pose := 0.0
 var rise := 0.0
 var t := 0.0
+var unfold := 0.0
 
 func _ready() -> void:
 	add_to_group("hittable")
@@ -139,6 +140,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if Game.flags.get("mantis_defeated", false):
 		_fold()
+		return
+	if Game.staged:
+		if Game.director and Game.director.mode == "reveal":
+			unfold = minf(2.0, unfold + delta)
+			var k := smoothstep(0.82, 1.68, unfold)
+			sprite.scale.x = -absf(sprite.scale.y)
+			sprite.rotation = lerpf(0.28, -0.06, k)
+			sprite.position.y = 6.0 - 12.0 * sin(k * PI)
+			mat.set_shader_parameter("ember", Vector3(0.15, 0.1, 0.24) * sin(k * PI))
 		return
 	timer -= delta
 	if not is_on_floor():

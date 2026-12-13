@@ -1,6 +1,8 @@
 class_name DescentRoom
 extends SomnaRoom
 
+var home_bough: ShaderMaterial
+
 func compose() -> void:
 	room_id = "descent"
 	room_size = Vector2(5600, 1280)
@@ -14,10 +16,10 @@ func compose() -> void:
 	tour = [Vector2(620, g), Vector2(1440, g), Vector2(1940, g), Vector2(2900, g), Vector2(3700, 840), Vector2(4150, 880), Vector2(4950, g)]
 	grade(Color(0.62, 0.6, 0.82))
 	sky(Art.SKY)
-	backdrop(Art.DESCENT, 0.4, 0.62, -10)
+	backdrop(Art.DESCENT, 0.34, 0.62, -10, 1350.0)
 	haze(0.62, g - 90.0, 0.42, 10.0, -6)
 	tree(430, 760.0)
-	tree(1180, 660.0, true)
+	home_bough = tree(1180, 660.0, true)
 	tree(2760, 720.0)
 	tree(3300, 640.0, true)
 	tree(4720, 780.0)
@@ -48,6 +50,7 @@ func compose() -> void:
 	fireflies()
 
 func _process(_delta: float) -> void:
+	answer_cinder(home_bough)
 	if player_near(1250, 1480):
 		whisper("hint_leap", Vector2(1400, ground_y - 330.0), "Leap with %s, and hold it. The cloak carries you across." % InputDevice.jump_word())
 	if player_near(880, 1080):

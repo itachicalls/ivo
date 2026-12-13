@@ -18,6 +18,7 @@ var sprite: Sprite2D
 var light: PointLight2D
 var seen := 0
 var shudder := 0.0
+var birth_light := 0.0
 var glass_timer := 3.0
 var brood_timer := 2.0
 var t := 0.0
@@ -84,11 +85,7 @@ func _ready_seed() -> void:
 	add_child(seed)
 
 func _seed_lines() -> PackedStringArray:
-	return PackedStringArray([
-		"A child's pulse, unfinished.",
-		"*You opened me once already.",
-		"*You smell like the story.",
-	])
+	return PackedStringArray(["A child's pulse, unfinished."])
 
 func lit_count() -> int:
 	var count := 0
@@ -118,11 +115,11 @@ func _process(delta: float) -> void:
 		if player and not opened:
 			lean = clampf((player.global_position.x - global_position.x) * 0.00006, -0.05, 0.05)
 		sprite.rotation = lerpf(sprite.rotation, lean + shudder * sin(t * 39.0) * 0.03, 0.1)
-	light.energy = 0.55 + float(seen) * 0.22 + sin(t * 3.0) * 0.08
+	light.energy = 0.55 + float(seen) * 0.22 + sin(t * 3.0) * 0.08 + birth_light
 	var woke := not mirrors.is_empty() and lit >= mirrors.size()
 	if woke and not opened:
 		opened = true
-		seed.visible = true
+		seed.visible = not Game.flags.get("cinder_following", false)
 		seed.after = Callable(self, "note_spoken")
 		AudioBed.play("mirror")
 		for node in get_tree().get_nodes_in_group("calmable"):
@@ -195,36 +192,44 @@ func _roots(delta: float, player: Node2D) -> void:
 func note_spoken() -> void:
 	if Game.flags.get("cinder_following", false):
 		return
-	Game.set_flag("cinder_following")
-	# The headless check only needs the fact of her. The scene itself is played when someone is watching.
-	if "--simulate" in OS.get_cmdline_user_args():
-		AudioBed.play("birth")
+	var d := Game.director as Director
+	if d == null or not get_parent() is PearRoom:
+		Game.set_flag("cinder_following")
 		return
-	_born()
+	_born(d)
 
 # The seed has been asked. The light stands up, and she is in it.
-func _born() -> void:
-	var d := Game.director as Director
-	AudioBed.hush(3.5)
-	AudioBed.play("birth")
-	if d == null:
-		return
+func _born(d: Director) -> void:
 	d.open()
-	d.look(global_position + Vector2(0, -280), 1.25)
-	light.energy = 2.4
-	await d.wait(0.35)
+	AudioBed.hush(5.2)
+	d.look(global_position + Vector2(0, -205), 1.84, 1.7)
+	await d.lead(global_position.x - 148.0, 1.6)
 	if not is_inside_tree():
 		return
-	for i in 3:
-		Fx.ring(get_parent(), global_position + Vector2(0, -200 - i * 40), 220.0 + i * 80.0, Color(1.7, 1.15, 0.7, 0.85), 0.55)
-		await d.wait(0.18)
-		if not is_inside_tree():
-			return
-	Fx.moths(get_parent(), global_position + Vector2(0, -180), 10, Color(1.6, 1.1, 0.7))
-	d.flash(Color(1.0, 0.86, 0.62, 0.9), 0.12, 0.7)
-	await d.say(global_position + Vector2(0, -460), PackedStringArray(["#Something small stands up inside the light."]))
+	var keeper := get_tree().get_first_node_in_group("player") as Ivo
+	if keeper:
+		keeper.facing = 1.0
+	d.gesture(1.0)
+	var pulse := create_tween().set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(self, "birth_light", 0.24, 0.66)
+	pulse.tween_property(self, "birth_light", -0.74, 1.55)
+	AudioBed.play("seed", -6.0)
+	await d.wait(0.68)
+	seed.visible = false
+	for actor in get_tree().get_nodes_in_group("talkable"):
+		if actor is CinderFollow:
+			actor.emerge(global_position)
+	Game.set_flag("cinder_following")
+	AudioBed.play("birth", -4.0)
+	d.look(global_position + Vector2(-14, -141), 2.42, 2.3)
+	await d.wait(1.72)
+	d.gesture(0.25)
+	await d.say(global_position, PackedStringArray(["*You opened me once already.", "*You smell like the story."]))
 	if not is_inside_tree():
 		return
+	# She is already on his trailing side when they turn for home.
+	if keeper:
+		keeper.facing = -1.0
 	d.close()
 	var room := get_parent()
 	if room is SomnaRoom:

@@ -1,5 +1,8 @@
 extends Node2D
 
+const Encounters := preload("res://scripts/story/encounters.gd")
+var awaiting_entrance := false
+
 var player: Ivo
 var cinder: CinderFollow
 var speech: Speech
@@ -10,23 +13,37 @@ var paper: TextureRect
 var director: Director
 var running := false
 var beginning := false
+var tour_failures := 0
 
 func _ready() -> void:
 	_shell()
 	var args := OS.get_cmdline_user_args()
 	if "--simulate" in args:
 		var code := await _simulate()
-		get_tree().quit(code)
+		await _finish_check(code)
 		return
 	if "--play" in args:
 		var result := await _play()
-		get_tree().quit(result)
+		await _finish_check(result)
 		return
 	if "--tour" in args:
 		await _tour("--phone" in args)
-		get_tree().quit()
+		await _finish_check(1 if tour_failures else 0)
 		return
 	_show_title()
+
+func _finish_check(code: int) -> void:
+	# At fixed FPS the test clock can outrun the audio thread. Let the last
+	# voices leave the mixer before tearing down their playback resources.
+	process_mode = Node.PROCESS_MODE_DISABLED
+	AudioBed.set_process(false)
+	for voice in AudioBed.get_children():
+		if voice is AudioStreamPlayer or voice is AudioStreamPlayer2D:
+			voice.stop()
+	var until := Time.get_ticks_msec() + 150
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	get_tree().quit(code)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -34,6 +51,9 @@ func _notification(what: int) -> void:
 
 ## The phone's back gesture. A page steps back. The walk pauses. The title lets go.
 func _hand_back() -> void:
+	if director and director.showing():
+		director.skip()
+		return
 	if title and is_instance_valid(title) and title.has_method("retreat"):
 		if title.retreat():
 			return
@@ -91,6 +111,12 @@ func _show_title() -> void:
 	if title:
 		title.queue_free()
 	Game.staged = false
+	if player:
+		player.hide()
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+		cinder.hide()
+		cinder.process_mode = Node.PROCESS_MODE_DISABLED
+		AudioBed.hold("beam_loop", false)
 	AudioBed.set_room("title")
 	var menu := preload("res://scripts/ui/title_menu.gd").new()
 	title = menu
@@ -123,10 +149,16 @@ func _begin(fresh: bool) -> void:
 # What the world is, in four paintings, before the first room.
 func _prologue() -> void:
 	await director.panels([
-		{"art": Art.PANEL_FIELD, "lines": ["#The world lay down, and has not woken."], "drift": Vector2(0.06, 0.02), "from": 1.04, "to": 1.15},
-		{"art": Art.PANEL_KEEPERS, "lines": ["#Its nightmares hang in glass, like lamps."], "drift": Vector2(-0.05, 0.03), "from": 1.12, "to": 1.03},
-		{"art": Art.PANEL_LANTERN, "lines": ["#A keeper tends. A keeper does not ask."], "drift": Vector2(0.0, -0.05), "from": 1.03, "to": 1.14},
-		{"art": Art.PANEL_CRACK, "lines": ["#Tonight, on the east bough, a fruit has cracked."], "drift": Vector2(0.04, -0.04), "from": 1.02, "to": 1.2, "sound": "glass_fall"},
+		{"art": Art.PANEL_FIELD, "lines": ["#The world lay down, and has not woken."],
+			"from": 1.0, "to": 1.21, "focus": Vector2(0.52, 0.45), "prelude": 1.65, "quiet": 0.56},
+		{"art": Art.PANEL_KEEPERS, "lines": ["#Its nightmares hang in glass, like lamps."],
+			"start": Vector2(0.26, 0.28), "from": 1.68, "to": 1.03, "cut": 1.05, "sound": "bell", "quiet": 0.32},
+		{"art": Art.PANEL_LANTERN, "lines": ["#A keeper tends. A keeper does not ask."],
+			"start": Vector2(0.46, 0.36), "focus": Vector2(0.52, 0.55), "source": Vector2(0.48, 0.65),
+			"from": 1.13, "to": 1.74, "light": 0.55, "sound": "coat", "quiet": 0.44},
+		{"art": Art.PANEL_CRACK, "lines": ["#Tonight, on the east bough, a fruit has cracked."],
+			"focus": Vector2(0.51, 0.54), "from": 1.15, "to": 1.94, "cut": 0.16, "sound": "glass_fall",
+			"quiet": 0.92, "prelude": 1.52, "move": 6.0},
 	])
 	Game.set_flag("prologue_seen")
 
@@ -144,6 +176,8 @@ func _ensure_actor() -> void:
 func _on_travel(room_id: String, entrance: String) -> void:
 	if room_id == "__title":
 		running = false
+		speech.hush(false)
+		director.close()
 		if current:
 			current.queue_free()
 			current = null
@@ -154,7 +188,19 @@ func _on_travel(room_id: String, entrance: String) -> void:
 	# A door is an overlap reported in the middle of the physics step. The
 	# old room cannot be torn down, nor the new one's triggers built, until
 	# that step has finished.
-	call_deferred("_go", room_id, entrance)
+	call_deferred("_cross", room_id, entrance)
+
+func _cross(room_id: String, entrance: String) -> void:
+	if not running or Game.revising or Game.staged or director.mode != "":
+		return
+	await director.shut_door()
+	_go(room_id, entrance)
+	await director.open_door()
+
+func _physics_process(_delta: float) -> void:
+	if awaiting_entrance and running and current and not Game.staged:
+		if Encounters.try_start(current, player, director):
+			awaiting_entrance = false
 
 func _go(room_id: String, entrance: String, override: Vector2 = Vector2(-99999, -99999)) -> void:
 	if current:
@@ -169,6 +215,13 @@ func _go(room_id: String, entrance: String, override: Vector2 = Vector2(-99999, 
 	add_child(current)
 	move_child(current, 1)
 	_ensure_actor()
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.show()
+	cinder.process_mode = Node.PROCESS_MODE_INHERIT
+	player.offer = 0.0
+	player.gesture = 0.0
+	player.hold_footing = false
+	cinder.pending = ""
 	var pos: Vector2 = current.spawns.get(entrance, current.spawns["default"])
 	if override.x > -90000.0:
 		pos = override
@@ -186,7 +239,8 @@ func _go(room_id: String, entrance: String, override: Vector2 = Vector2(-99999, 
 	camera.reset_smoothing()
 	Game.room = current.room_id
 	Game.travel_lock = 0.65
-	Game.staged = false
+	Game.staged = director.mode == "crossing"
+	awaiting_entrance = Encounters.ready_for(current)
 	player.led = false
 	if room_id != "nursery" and bool(Game.flags.get("lent_burst", false)):
 		Game.set_flag("lent_burst", false)
@@ -794,10 +848,10 @@ func _play() -> int:
 	player.iframe = 99999.0
 	_go("conservatory", "default")
 	await get_tree().create_timer(1.2).timeout
-	if not Game.talking or not bool(Game.flags.get("met_maren", false)):
+	if not Game.talking:
 		print("PLAY_FAIL Maren did not speak at the first waking")
 		return 1
-	if not await _read_on():
+	if not await _read_on() or not bool(Game.flags.get("met_maren", false)):
 		print("PLAY_FAIL Maren's lines would not end")
 		return 1
 	if not await _walk_to(690.0) or not await _ask() or not await _read_on():
@@ -897,19 +951,25 @@ func _play() -> int:
 			returned = true
 			break
 	InputDevice.set_move(0.0)
-	if not returned or not bool(Game.flags.get("maren_witnessed", false)):
+	if not returned:
 		print("PLAY_FAIL the return did not happen, at ", player.global_position)
 		return 1
 	if not await _read_on():
 		print("PLAY_FAIL the return would not end")
 		return 1
-	if not bool(Game.flags.get("orchard_open", false)) or Game.talking:
+	if not bool(Game.flags.get("orchard_open", false)) or not Game.flags.get("maren_witnessed", false) or Game.talking:
 		print("PLAY_FAIL the first flower did not open")
 		return 1
 	if not SaveGame.has_save():
 		print("PLAY_FAIL nothing was saved")
 		return 1
 	print("PLAY_OK out: conservatory descent glade tombs bridge pear; home: bridge tombs glade descent; return sting; calmed %d, shattered %d, glints %d, revisions %d" % [Game.calmed, Game.shattered, Game.glints, Game.deaths])
+	if "--book" in OS.get_cmdline_user_args():
+		var error: String = await preload("res://tools/book_walk.gd").new().run(self)
+		if not error.is_empty():
+			print("BOOK_FAIL ", error)
+			return 1
+		print("BOOK_OK assisted journey through all 15 rooms to Tended")
 	SaveGame.wipe()
 	return 0
 
@@ -1687,10 +1747,15 @@ func _snap(file: String) -> void:
 				v = v * 12.92 if v <= 0.0031308 else 1.055 * pow(v, 1.0 / 2.4) - 0.055
 				out[i * 3 + c] = int(v * 255.0 + 0.5)
 		image = Image.create_from_data(w, h, false, Image.FORMAT_RGB8, out)
-	image.save_png(ProjectSettings.globalize_path("res://tour_shots/%s.png" % file))
+	var error := image.save_png(ProjectSettings.globalize_path("res://tour_shots/%s.png" % file))
+	if error != OK:
+		push_error("Cannot save capture %s: %s" % [file, error_string(error)])
+		tour_failures += 1
+		return
 	print("TOUR ", file)
 
 func _tour(phone: bool) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tour_shots"))
 	if phone:
 		DisplayServer.window_set_size(Vector2i(1024, 480))
 		Game.force_touch = true
@@ -1706,10 +1771,26 @@ func _tour(phone: bool) -> void:
 	for arg in args:
 		if arg.begins_with("--room="):
 			only = arg.substr(7)
+	if only in ["birth", "cinema"]:
+		var reel := preload("res://tools/cinema_tour.gd").new()
+		await reel.run(self, only, phone)
+		tour_failures += reel.failures
+		SaveGame.wipe()
+		return
 	var rooms: Array[String] = ["conservatory", "descent", "glade", "tombs", "bridge", "pear", "weir", "nave", "loft", "choir", "ink", "ribs", "salt", "nursery", "canopy"]
 	var tag := "phone_" if phone else ""
 	var camera := player.get_node("Camera") as GameCamera
-	if only == "" or only == "title":
+	var landscapes := "--landscapes" in args
+	# These tours bypass the first title tap that selects touch prompts.
+	if phone and (landscapes or only in ["conservatory", "runes"]):
+		InputDevice.last = "touch"
+	if landscapes:
+		# Use the authored walk marks after the chapter titles have passed.
+		tag += "place_"
+		Game.flags.met_maren = true
+		for region in Pages.ORDER:
+			Game.flags["card_" + region] = true
+	elif only == "" or only == "title":
 		await get_tree().create_timer(0.3).timeout
 		_show_title()
 		await get_tree().create_timer(0.5).timeout
@@ -1725,35 +1806,54 @@ func _tour(phone: bool) -> void:
 			# The first waking tells the prologue. Pass over it, then wait until the hall is up.
 			var waited := 0.0
 			while waited < 8.0 and not (title == null and running and current != null):
-				if director.showing():
-					director.skip()
+				if director.mode == "panels":
+					var pass_at := director.pass_label.get_global_rect().get_center()
+					_touch_hud(pass_at, true, 5)
+					_touch_hud(pass_at, false, 5)
 				await get_tree().create_timer(0.1).timeout
 				waited += 0.1
-			print("TOUCH_TITLE started=%s device=%s" % [title == null and running and current != null, InputDevice.last])
+			var started := title == null and running and current != null
+			# Follow the skip into Maren's first conversation and finish it by hand.
+			for i in 36:
+				if not started or Game.flags.get("met_maren", false):
+					break
+				if speech.active:
+					_touch_hud(mid, true, 5)
+					_touch_hud(mid, false, 5)
+				await get_tree().create_timer(0.34).timeout
+			var woke := not Game.staged and bool(Game.flags.get("met_maren", false))
+			print("TOUCH_TITLE started=%s device=%s waking=%s" % [started, InputDevice.last, woke])
+			if not started or not woke:
+				tour_failures += 1
+				SaveGame.wipe()
+				return
 			running = true
 			player.iframe = 99999.0
 		if title:
 			title.queue_free()
 			title = null
-	if not phone and only == "":
+	if not phone and only == "" and not landscapes:
 		await _tour_card("prologue", Art.PANEL_FIELD, "The world lay down, and has not woken.")
 		await _tour_card("credits", "", "")
 	if not phone and only == "finale":
 		await _tour_finale()
-	if phone and (only == "" or only == "conservatory"):
+	if phone and not landscapes and (only == "" or only == "conservatory"):
 		await _phone_listen()
-	if phone and (only == "" or only == "runes"):
+	if phone and not landscapes and (only == "" or only == "runes"):
 		await _phone_runes()
 	for room_id in rooms:
 		if only != "" and only != room_id:
 			continue
 		_go(room_id, "default")
+		# The static atlas moves between landmarks. Only the cinema reel
+		# should trigger the one-off moving introductions.
+		awaiting_entrance = false
 		speech.hush()
 		var points: Array[Vector2] = []
 		points.assign(current.tour)
 		if points.is_empty():
 			points.append(current.spawns["default"])
-		if phone:
+		if phone and not landscapes:
 			points.resize(mini(points.size(), 2))
 		var index := 0
 		for point in points:
@@ -1765,7 +1865,10 @@ func _tour(phone: bool) -> void:
 			speech.hush()
 			await _snap("%s%s_%d" % [tag, room_id, index])
 			index += 1
-	if not phone and (only == "" or only == "action"):
+		if landscapes and (current == null or current.room_id != room_id or Game.staged or Game.revising):
+			push_error("Unexpected interruption of " + room_id)
+			tour_failures += 1
+	if not landscapes and not phone and (only == "" or only == "action"):
 		await _action_strip()
 	SaveGame.wipe()
 
@@ -1801,6 +1904,8 @@ func _phone_listen() -> void:
 		_touch_world(coat + Vector2(300, -200), false)
 		await get_tree().create_timer(0.3).timeout
 	print("TOUCH_LISTEN opened=%s closed=%s" % [opened, not Game.talking])
+	if not opened or Game.talking:
+		tour_failures += 1
 	speech.hush()
 
 # Sends a real touch at a place on the HUD canvas.
@@ -1833,18 +1938,18 @@ func _phone_runes() -> void:
 	_touch_hud(leap, false, 1)
 	await get_tree().create_timer(0.9).timeout
 	var kept := Input.is_action_pressed("lantern") and player.beaming
-	var view := get_viewport().get_visible_rect().size
-	var thumb := Vector2(300.0, view.y - 300.0)
+	var thumb := hud.ring.position
+	var pushed := thumb + Vector2(hud.stick_throw, 0.0)
 	_touch_hud(thumb, true, 0)
 	await get_tree().create_timer(0.05).timeout
 	var drag := InputEventScreenDrag.new()
 	drag.index = 0
-	drag.position = get_viewport().get_final_transform() * (thumb + Vector2(110, 0))
+	drag.position = get_viewport().get_final_transform() * pushed
 	Input.parse_input_event(drag)
 	await get_tree().create_timer(0.5).timeout
 	var walked := player.velocity.x > 60.0
 	await _snap("phone_runes")
-	_touch_hud(thumb + Vector2(110, 0), false, 0)
+	_touch_hud(pushed, false, 0)
 	_touch_hud(lamp, false, 2)
 	await get_tree().create_timer(0.2).timeout
 	var let_go := not Input.is_action_pressed("lantern") and not Input.is_action_pressed("move_right")
@@ -1854,13 +1959,16 @@ func _phone_runes() -> void:
 	await get_tree().create_timer(0.3).timeout
 	var held_breath := get_tree().paused
 	await _snap("phone_pause")
-	_touch_hud(view * 0.5, true, 3)
+	var resume_at := hud.menu_rows[0].get_global_rect().get_center()
+	_touch_hud(resume_at, true, 3)
 	await get_tree().create_timer(0.1).timeout
-	_touch_hud(view * 0.5, false, 3)
+	_touch_hud(resume_at, false, 3)
 	await get_tree().create_timer(0.2).timeout
 	var resumed := not get_tree().paused
 	get_tree().paused = false
 	print("TOUCH_RUNES leap=%s lantern_kept=%s stick=%s released=%s pause=%s resume=%s" % [leapt, kept, walked, let_go, held_breath, resumed])
+	if not (leapt and kept and walked and let_go and held_breath and resumed):
+		tour_failures += 1
 
 func _action_strip() -> void:
 	_go("descent", "default")

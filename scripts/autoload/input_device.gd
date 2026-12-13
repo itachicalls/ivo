@@ -149,6 +149,9 @@ func listen_word() -> String:
 		_:
 			return "E"
 
+func listen_prompt() -> String:
+	return "Tap to listen." if last == "touch" else "Press %s to listen." % listen_word()
+
 func guard_word() -> String:
 	match last:
 		"pad":

@@ -25,7 +25,7 @@ func compose() -> void:
 	tour = [Vector2(400, g), Vector2(1100, g), Vector2(1440, g - 360.0), Vector2(3500, g), Vector2(4150, g), Vector2(4860, g)]
 	grade(Color(0.9, 0.82, 0.78))
 	sky(Art.SKY)
-	backdrop(Art.NURSERY_ROOM, 0.5, 0.62, -10, 1500.0)
+	backdrop(Art.NURSERY_ROOM, 0.27, 0.57, -10, 1660.0)
 	view_top = ground_y + 26.0 - 0.62 * 1500.0 + 4.0
 	haze(0.6, g - 20.0, 0.16, 2.0, -6, 280.0, Color(0.85, 0.7, 0.75))
 	ground(-200, 1700, "nursery")
@@ -35,6 +35,10 @@ func compose() -> void:
 	checkpoint(400)
 	var crib := listenable(Art.CRIB, Vector2(660, g), 250.0, _crib_lines, 8.0)
 	crib.freeze()
+	if crib.art:
+		var mobile := ShaderMaterial.new()
+		mobile.shader = preload("res://shaders/paper_mobile.gdshader")
+		crib.art.material = mobile
 	lamp(Vector2(660, g - 230.0), Color("f0d0a0"), 0.35, 300.0)
 	_small(980, 190.0)
 	ledge(Art.LEDGE_NURSERY, 1180, g - 180.0, 240.0, true, 0.04)

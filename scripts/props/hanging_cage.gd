@@ -131,6 +131,9 @@ func receive_beam(delta: float) -> void:
 			Game.set_flag("hint_reflect_done")
 
 func _process(delta: float) -> void:
+	# A held reflection must not expire during the song's cutaway.
+	if held > 0.0 and Game.staged:
+		return
 	t += delta
 	if held > 0.0:
 		held -= delta

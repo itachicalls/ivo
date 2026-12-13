@@ -8,6 +8,7 @@ extends SomnaRoom
 const GALLERY := 620.0
 
 var hour_bell: DrownedBell
+var perch: Interactable
 
 func compose() -> void:
 	room_id = "nave"
@@ -45,7 +46,7 @@ func compose() -> void:
 	_step(600, 1520, 340.0)
 	_step(330, 860, 440.0)
 	checkpoint(250, false, 860)
-	candle_cage(430, PackedStringArray(["A perch worn smooth by one bird. It sat here every hour and was never let out."]), 150.0, 860.0)
+	perch = candle_cage(430, PackedStringArray(["A perch worn smooth by one bird. It sat here every hour and was never let out."]), 150.0, 860.0)
 	_step(760, 720, 300.0)
 	_step(1180, 620, 300.0)
 	_step(1580, 600, 300.0)
@@ -66,6 +67,9 @@ func _step(x: float, y: float, wide: float) -> void:
 	ledge(Art.LEDGE_AVIARY, x, y, wide, true, 0.1)
 
 func _process(_delta: float) -> void:
+	# The empty perch still answers the hour, unless the name was put out.
+	if perch.art and not Game.flags.get("aviary_name_lost", false):
+		perch.art.modulate = Color.WHITE.lerp(Color(1.5, 1.28, 1.05), hour_bell.ring_t)
 	var body := get_tree().get_first_node_in_group("player") as Node2D
 	if body == null:
 		return

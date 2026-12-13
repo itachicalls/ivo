@@ -9,14 +9,18 @@ signal credits_done
 const FONT := "res://assets/fonts/CormorantGaramond-Regular.ttf"
 const ITALIC := "res://assets/fonts/CormorantGaramond-Italic.ttf"
 const BAR := 86.0
+const DOOR_LIGHT := {
+	"orchard": "bf86bc", "aviary": "78c7c6", "ink": "929ddf", "ribs": "cb8385",
+	"salt": "e9a365", "nursery": "edd5ac", "canopy": "ffebae",
+}
 
 var root: Control
 var black: ColorRect
 var plates: Array[TextureRect] = []
-var plate_from: Array[float] = [1.05, 1.05]
-var plate_to: Array[float] = [1.13, 1.13]
-var plate_drift: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
-var plate_age: Array[float] = [0.0, 0.0]
+var plate_age := 0.0
+var line_age := 0.0
+var dissolve: Tween
+var sounded := false
 var plate_i := 0
 var pool: TextureRect
 var words: Label
@@ -40,12 +44,26 @@ var held_stage := false
 var lift: Tween
 var regular: Font
 var italic: Font
+var aperture: ColorRect
+var iris: ShaderMaterial
+var shade := 0.0
+var returning := false
+var cue_pending := false
+var closing_book := false
 
 func _ready() -> void:
 	layer = 35
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	regular = load(FONT)
 	italic = load(ITALIC)
+	aperture = ColorRect.new()
+	aperture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	aperture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	iris = ShaderMaterial.new()
+	iris.shader = preload("res://shaders/aperture.gdshader")
+	aperture.material = iris
+	aperture.hide()
+	add_child(aperture)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -60,7 +78,10 @@ func _ready() -> void:
 		var plate := TextureRect.new()
 		plate.set_anchors_preset(Control.PRESET_FULL_RECT)
 		plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		plate.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		plate.stretch_mode = TextureRect.STRETCH_SCALE
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://shaders/story_plate.gdshader")
+		plate.material = paint
 		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		plate.modulate.a = 0.0
 		root.add_child(plate)
@@ -163,9 +184,88 @@ func _anchor_low(node: Control, wide: float, tall: float, lift: float) -> void:
 func showing() -> bool:
 	return mode != "" or since < 0.3
 
+func _door_light() -> void:
+	var region: String = Pages.REGION.get(Game.room, "")
+	iris.set_shader_parameter("rim", Color(DOOR_LIGHT.get(region, "eda571")))
+
+func shut_door() -> void:
+	mode = "crossing"
+	open()
+	_door_light()
+	aperture.show()
+	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_method(_iris, 0.0, 1.0, 0.27)
+	await tw.finished
+
+func open_door() -> void:
+	Game.staged = true
+	# Give the camera and attachments a physics tick behind the ink.
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	_door_light()
+	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_method(_iris, 1.0, 0.0, 0.39)
+	await tw.finished
+	mode = ""
+	close()
+
+func _iris(amount: float) -> void:
+	var keeper := _keeper()
+	if keeper:
+		var screen := get_viewport().get_canvas_transform() * keeper.lantern_point()
+		iris.set_shader_parameter("wick", (screen / get_viewport().get_visible_rect().size).clamp(Vector2.ZERO, Vector2.ONE))
+	iris.set_shader_parameter("closed", amount)
+
+func reveal(list: Array) -> void:
+	if mode != "" or list.is_empty():
+		return
+	open()
+	mode = "reveal"
+	shots = list
+	shot_i = -1
+	returning = false
+	_reveal_mark()
+
+func _reveal_mark() -> void:
+	shot_i += 1
+	if shot_i == shots.size():
+		# Stay protected until the whole arena is visible again.
+		look_back()
+		gesture(0.0)
+		returning = true
+		lock = 0.8
+		return
+	var mark: Dictionary = shots[shot_i]
+	look(mark.point, mark.lens, mark.move)
+	gesture(mark.offer)
+	lock = mark.move + mark.rest
+	cue_pending = mark.sound != ""
+
+func performance(mark_index: int) -> float:
+	if mode != "reveal" or returning or shot_i != mark_index:
+		return 0.0
+	var mark: Dictionary = shots[shot_i]
+	return sin(PI * smoothstep(0.0, mark.move + mark.rest, mark.move + mark.rest - lock))
+
+func _reveal_tick(delta: float) -> void:
+	if Input.is_action_just_pressed("pause") or Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump"):
+		skip()
+		return
+	lock -= delta
+	if cue_pending and not returning:
+		var mark: Dictionary = shots[shot_i]
+		if lock <= mark.rest + 0.23:
+			AudioBed.play(mark.sound, -4.0, 0.88)
+			cue_pending = false
+	if lock <= 0.0:
+		if returning:
+			skip()
+		else:
+			_reveal_mark()
+
 # ---------------------------------------------------------------- painted panels
 
-## Each shot is {"art": path, "lines": [..], "drift": Vector2, "from": 1.05, "to": 1.13}.
+## start/focus are normalized points on the master, from/to are lens multipliers.
 ## Returns when the last line has been read, or the scene was passed over.
 func panels(list: Array) -> void:
 	if list.is_empty() or mode != "":
@@ -178,6 +278,12 @@ func panels(list: Array) -> void:
 	shots = list
 	shot_i = -1
 	mode = "panels"
+	pass_label.modulate.a = 1.0
+	moth.position.x = root.size.x * 0.5 - 22.0
+	pass_label.offset_right = -maxf(44.0, Handset.right)
+	pass_label.offset_top = maxf(22.0, Handset.top)
+	pass_label.offset_bottom = pass_label.offset_top + 48.0
+	pass_label.add_theme_font_size_override("font_size", int(Handset.dip(15.0)) if Handset.on else 26)
 	if lift and lift.is_valid():
 		lift.kill()
 	root.visible = true
@@ -208,29 +314,59 @@ func _next_shot() -> void:
 	root.move_child(plate, 2)
 	var path := str(shot.get("art", ""))
 	plate.texture = load(path) if ResourceLoader.exists(path) else null
-	plate_from[plate_i] = float(shot.get("from", 1.05))
-	plate_to[plate_i] = float(shot.get("to", 1.14))
-	var drift := Vector2(0.05, 0.0)
-	var given: Variant = shot.get("drift", drift)
-	if given is Vector2:
-		drift = given
-	plate_drift[plate_i] = drift
-	plate_age[plate_i] = 0.0
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(plate, "modulate:a", 1.0, 1.5)
-	tw.tween_property(old, "modulate:a", 0.0, 1.5)
+	plate.modulate = Color(1, 1, 1, 0)
+	if dissolve and dissolve.is_valid():
+		dissolve.kill()
+	# The incoming layer alone dissolves. Fading both darkens the midpoint.
+	dissolve = create_tween().set_trans(Tween.TRANS_SINE)
+	dissolve.tween_property(plate, "modulate:a", 1.0, float(shot.get("cut", 0.85)))
+	dissolve.tween_property(old, "modulate:a", 0.0, 0.0)
+	plate_age = 0.0
+	line_age = 0.0
+	sounded = false
 	line_i = 0
 	shown = 0.0
-	lock = 1.0
+	lock = maxf(1.0, float(shot.get("cut", 0.85)))
 	idle = 0.0
-	if shot.has("sound"):
-		AudioBed.play(str(shot["sound"]))
+	words.text = ""
+	_frame_plate(shot)
+
+func _frame_plate(shot: Dictionary) -> void:
+	var paint := plates[plate_i].material as ShaderMaterial
+	var start: Vector2 = shot.get("start", Vector2(0.5, 0.5))
+	var finish: Vector2 = shot.get("focus", start)
+	var u := smoothstep(0.0, float(shot.get("move", 6.8)), plate_age)
+	var lens := lerpf(shot.get("from", 1.02), shot.get("to", 1.12), u)
+	var target := start.lerp(finish, u)
+	var light := float(shot.get("light", 0.0)) * smoothstep(0.35, 1.9, plate_age)
+	var art: String = shot.art
+	var morning := 0.0
+	if art == Art.PANEL_CRACK:
+		light += 0.45 * (1.0 - smoothstep(0.0, 0.58, absf(plate_age - 0.72)))
+	elif art == Art.PANEL_HANDS and line_i >= 2:
+		var close_up := smoothstep(0.0, 1.9, line_age)
+		target = target.lerp(Vector2(0.48, 0.56), close_up)
+		lens = lerpf(lens, 2.18, close_up)
+	elif art == Art.PANEL_DAWN and line_i > 0:
+		morning = smoothstep(0.0, 3.8, line_age)
+	paint.set_shader_parameter("focus", target)
+	paint.set_shader_parameter("lens", lens)
+	paint.set_shader_parameter("source", shot.get("source", finish))
+	paint.set_shader_parameter("light", light)
+	paint.set_shader_parameter("morning", morning)
+	if not sounded and shot.has("sound") and plate_age >= float(shot.get("cue", 0.68)):
+		AudioBed.play(shot.sound, -3.0)
+		sounded = true
+	AudioBed.stillness = float(shot.get("quiet", 0.0))
+	if line_i == int(shot.get("silence_on", -1)):
+		AudioBed.stillness = 1.0
 
 func _end_panels() -> void:
 	if mode != "panels":
 		return
 	mode = "leaving"
+	if dissolve and dissolve.is_valid():
+		dissolve.kill()
 	words.text = ""
 	var tw := create_tween()
 	tw.set_parallel(true)
@@ -242,6 +378,9 @@ func _end_panels() -> void:
 
 func _panels_gone() -> void:
 	mode = ""
+	AudioBed.stillness = 0.0
+	for plate in plates:
+		plate.texture = null
 	since = 0.0
 	Game.staged = held_stage
 	# Whoever was waiting sets the world up now, behind the dark, before it lifts.
@@ -259,7 +398,15 @@ func _panels_gone() -> void:
 
 ## Passes over whatever is on the screen.
 func skip() -> void:
-	if mode == "panels":
+	if mode == "reveal":
+		if not returning:
+			var camera := _camera()
+			if camera:
+				camera.let_go(0.2)
+		mode = ""
+		since = 0.0
+		close()
+	elif mode == "panels":
 		_end_panels()
 	elif mode == "credits":
 		_end_credits()
@@ -291,26 +438,34 @@ func _advance() -> void:
 		lock = 0.1
 		return
 	line_i += 1
+	line_age = 0.0
 	shown = 0.0
 	lock = 0.2
 	if line_i >= lines.size():
 		_next_shot()
-	else:
+	elif line_i != int(shot.get("silence_on", -1)) and float(shot.get("quiet", 0.0)) < 0.9:
 		AudioBed.play("page")
 
 func _process(delta: float) -> void:
+	if get_tree().paused:
+		return
 	t += delta
 	since += delta
+	var edge := 0.55 if Game.staged and mode in ["", "reveal"] else 0.0
+	if shade != edge:
+		shade = move_toward(shade, edge, delta * 0.88)
+		iris.set_shader_parameter("shade", shade)
+	aperture.visible = shade > 0.0 or mode == "crossing"
+	if mode == "reveal":
+		_reveal_tick(delta)
+		return
+	if mode == "crossing":
+		return
 	if mode == "":
 		return
-	for i in 2:
-		var plate := plates[i]
-		plate_age[i] += delta
-		var u := clampf(plate_age[i] / 16.0, 0.0, 1.0)
-		var k := lerpf(plate_from[i], plate_to[i], u)
-		plate.pivot_offset = plate.size * (Vector2(0.5, 0.5) + plate_drift[i] * (u * 2.0 - 1.0))
-		plate.scale = Vector2(k, k)
 	if mode == "credits":
+		plate_age += delta
+		plates[plate_i].material.set_shader_parameter("lens", 1.0 + smoothstep(0.0, 50.0, plate_age) * 0.12)
 		_roll_on(delta)
 		return
 	if mode != "panels":
@@ -324,19 +479,26 @@ func _process(delta: float) -> void:
 	_anchor_low(pool, wide + 120.0, 280.0, 28.0)
 	lock = maxf(0.0, lock - delta)
 	var shot: Dictionary = shots[shot_i]
+	plate_age += delta
+	line_age += delta
+	_frame_plate(shot)
 	var lines: Array = shot.get("lines", [])
 	var full := _style(str(lines[line_i])) if line_i < lines.size() else ""
-	if lock <= 0.6:
+	var pause := float(shot.get("prelude", 0.65)) if line_i == 0 else 0.22
+	if line_i == int(shot.get("silence_on", -1)):
+		pause = 1.15
+	if line_age >= pause:
 		shown += delta * 34.0
-	words.text = full.substr(0, mini(full.length(), int(shown)))
+	words.text = full
+	words.visible_characters = mini(full.length(), int(shown))
 	var read := shown >= full.length()
-	pool.modulate.a = lerpf(pool.modulate.a, 0.88 if full != "" else 0.0, 1.0 - exp(-4.0 * delta))
+	pool.modulate.a = lerpf(pool.modulate.a, 0.88 if shown > 0.0 else 0.0, 1.0 - exp(-4.0 * delta))
 	moth.modulate.a = lerpf(moth.modulate.a, 1.0 if read else 0.0, 1.0 - exp(-6.0 * delta))
 	moth.scale = Vector2(signf(cos(t * 2.3) + 0.001), 0.3 + 0.7 * absf(sin(t * 24.0)))
-	moth.position.x += sin(t * 2.3) * 0.2
+	moth.position.x = root.size.x * 0.5 - 22.0 + sin(t * 2.3) * 5.0
 	if read:
 		idle += delta
-		if idle > 3.4 + full.length() * 0.05:
+		if idle > float(shot.get("hold", 2.8)) + full.length() * 0.047:
 			_advance()
 	if Input.is_action_just_pressed("pause"):
 		skip()
@@ -349,7 +511,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
 		var at: Vector2 = (event as InputEventScreenTouch).position
 		get_viewport().set_input_as_handled()
-		if mode == "credits":
+		if mode == "reveal":
+			skip()
+		elif mode == "credits":
 			if lock <= 0.0:
 				_end_credits()
 		elif pass_label.get_global_rect().grow(30.0).has_point(at):
@@ -360,16 +524,19 @@ func _input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- the names
 
 ## Rolls the names of everyone whose work is in the game. Returns when it ends or is passed over.
-func credits() -> void:
+func credits(to_title: bool = false) -> void:
 	if mode != "":
 		return
+	closing_book = to_title
 	held_stage = Game.staged
 	Game.staged = true
 	var voice := Game.speech as Speech
 	if voice:
 		voice.hush()
 	mode = "credits"
+	pass_label.modulate.a = 1.0
 	lock = 1.2
+	idle = 0.0
 	if lift and lift.is_valid():
 		lift.kill()
 	# If a painting has only just left, the dark is already up and the sky comes in over it.
@@ -388,10 +555,8 @@ func credits() -> void:
 		var sky_in := create_tween()
 		sky_in.tween_property(plate, "modulate:a", 1.0, 1.4)
 	plates[1 - plate_i].modulate.a = 0.0
-	plate_from[plate_i] = 1.0
-	plate_to[plate_i] = 1.12
-	plate_drift[plate_i] = Vector2(0.0, 0.08)
-	plate_age[plate_i] = 0.0
+	plate_age = 0.0
+	_frame_plate({"art": Art.SKY})
 	_build_roll()
 	AudioBed.music("wildflowers", true)
 	var tw := create_tween()
@@ -409,8 +574,9 @@ func _roll_line(text: String, size: int, color: Color, gap: float = 0.0, slant: 
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 8)
 	label.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.09, 0.8))
-	label.size = Vector2(1500, 10)
-	label.position = Vector2(-750, roll_h + gap)
+	var width := minf(1500.0, Handset.content().size.x - 96.0)
+	label.size = Vector2(width, 10)
+	label.position = Vector2(-width * 0.5, roll_h + gap)
 	roll.add_child(label)
 	# Height is only known once the words have been laid out at this width.
 	var lines := maxi(1, label.get_line_count())
@@ -490,19 +656,32 @@ func _end_credits() -> void:
 	mode = "leaving"
 	idle = 0.0
 	var tw := create_tween()
-	tw.tween_property(root, "modulate:a", 0.0, 1.0)
+	if closing_book:
+		# Never dissolve back to the playable summit after the last image.
+		tw.tween_property(plates[plate_i], "modulate:a", 0.0, 0.84)
+		tw.parallel().tween_property(roll, "modulate:a", 0.0, 0.55)
+		tw.parallel().tween_property(pass_label, "modulate:a", 0.0, 0.35)
+	else:
+		tw.tween_property(root, "modulate:a", 0.0, 1.0)
 	tw.tween_callback(_credits_gone)
 
 func _credits_gone() -> void:
 	mode = ""
 	since = 0.0
-	root.visible = false
+	root.visible = closing_book
 	plates[plate_i].modulate = Color(1, 1, 1, 0)
+	plates[plate_i].texture = null
 	if roll:
 		roll.queue_free()
 		roll = null
 	Game.staged = held_stage
 	credits_done.emit()
+	if closing_book:
+		closing_book = false
+		lift = create_tween()
+		lift.tween_property(root, "modulate:a", 0.0, 0.56)
+		lift.tween_callback(root.hide)
+		lift.tween_property(pass_label, "modulate:a", 1.0, 0.0)
 
 # ---------------------------------------------------------------- staging in the world
 
@@ -516,14 +695,16 @@ func _camera() -> GameCamera:
 	return keeper.get_node_or_null("Camera") as GameCamera
 
 ## Holds the world still for a scene. Everything between open() and close() is staged.
-func open() -> void:
+func open(hold_footing: bool = false) -> void:
 	Game.staged = true
 	var voice := Game.speech as Speech
 	if voice:
 		voice.hush()
 	var keeper := _keeper()
 	if keeper:
-		keeper.velocity.x = 0.0
+		keeper.hold_footing = hold_footing
+		if not hold_footing:
+			keeper.velocity.x = 0.0
 
 func close() -> void:
 	Game.staged = false
@@ -531,25 +712,33 @@ func close() -> void:
 	var keeper := _keeper()
 	if keeper:
 		keeper.led = false
+		keeper.hold_footing = false
+		keeper.offer = 0.0
+
+func gesture(amount: float) -> void:
+	var keeper := _keeper()
+	if keeper:
+		keeper.offer = clampf(amount, -1.0, 1.0)
 
 ## Turns the camera to a place in the world.
-func look(point: Vector2, closeness: float = 1.0) -> void:
+func look(point: Vector2, closeness: float = 1.0, seconds: float = 1.05) -> void:
 	var camera := _camera()
 	if camera:
-		camera.hold(point, closeness)
+		camera.hold(point, closeness, seconds)
 
 func look_back() -> void:
 	var camera := _camera()
 	if camera:
 		camera.let_go()
 
-## Speaks some lines and returns when the last has been read.
-func say(at: Vector2, lines: PackedStringArray) -> void:
+## The room awaits the signal directly. Leaving for the title frees the
+## waiting room without advancing a line or leaving a waiter on the Director.
+func say(at: Vector2, lines: PackedStringArray) -> Variant:
 	var voice := Game.speech as Speech
 	if voice == null or lines.is_empty():
-		return
+		return null
 	voice.play(at, lines)
-	await voice.closed
+	return voice.closed
 
 func wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds, false).timeout
@@ -564,7 +753,8 @@ func lead(x: float, limit: float = 6.0) -> void:
 	var left := limit
 	while is_instance_valid(keeper) and keeper.led and left > 0.0:
 		await get_tree().physics_frame
-		left -= 1.0 / 60.0
+		if not get_tree().paused:
+			left -= get_physics_process_delta_time()
 	if is_instance_valid(keeper):
 		keeper.led = false
 

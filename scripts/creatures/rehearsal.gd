@@ -164,9 +164,11 @@ func _process(delta: float) -> void:
 		# The lantern sits on the left of the painting, so the mirror points that hand at the keeper.
 		sprite.scale.x = -s * face
 	var winding := state == "wind" or state == "line"
+	# Its arm remembers the gesture a beat after Ivo has lowered the lamp.
+	var echo: float = Game.director.performance(1) if Game.staged and Game.director else 0.0
 	if sprite and mat:
 		var wind := 1.0 if winding else 0.0
-		var lean := -wind * 0.1 + clampf(pose / 0.42, 0.0, 1.0) * 0.16
+		var lean := -wind * 0.1 + clampf(pose / 0.42, 0.0, 1.0) * 0.16 - echo * 0.072
 		if state == "stagger":
 			lean = -0.22 + sin(t * 22.0) * 0.03
 		sprite.rotation = lerpf(sprite.rotation, lean * face if not broken else 0.2, 0.18)
@@ -177,7 +179,7 @@ func _process(delta: float) -> void:
 		mat.set_shader_parameter("flash", flash)
 	if glow:
 		glow.position.x = 70.0 * face
-		glow.energy = lerpf(glow.energy, 0.12 if broken else (1.1 if winding or pose > 0.0 else 0.45), 0.1)
+		glow.energy = lerpf(glow.energy, 0.12 if broken else (1.1 if winding or pose > 0.0 else 0.45 + echo * 0.65), 0.1)
 	if broken or Game.talking or Game.revising:
 		return
 	var keeper := _keeper()

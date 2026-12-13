@@ -21,7 +21,7 @@ func compose() -> void:
 	tour = [Vector2(640, g), Vector2(1800, g), Vector2(2950, g), Vector2(4300, g), Vector2(5100, TERRACE), Vector2(5900, TERRACE)]
 	grade(Color(0.56, 0.56, 0.8))
 	sky(Art.SKY)
-	backdrop(Art.TOMBS, 0.4, 0.62, -10)
+	backdrop(Art.TOMBS, 0.18, 0.62, -10, 1570.0)
 	haze(0.62, g - 90.0, 0.45, 8.0, -6)
 	tree(420, 760.0)
 	tree(1320, 700.0, true)

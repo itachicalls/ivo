@@ -2,6 +2,7 @@ class_name BridgeRoom
 extends SomnaRoom
 
 var seeds: Array[LightSeed] = []
+var home_bough: ShaderMaterial
 
 func compose() -> void:
 	room_id = "bridge"
@@ -19,7 +20,7 @@ func compose() -> void:
 	backdrop(Art.BRIDGE, 0.34, 0.6, -10)
 	haze(0.6, g + 60.0, 0.5, 14.0, -6, 620.0)
 	tree(300, 700.0)
-	tree(4560, 760.0, true)
+	home_bough = tree(4560, 760.0, true)
 	ground(-200, 820, "cliff")
 	ground(1790, 1970, "cliff")
 	ground(2870, 3050, "cliff")
@@ -53,10 +54,11 @@ func _seed(at: Vector2, span: MemorySurface) -> void:
 	seeds.append(seed)
 
 func _process(_delta: float) -> void:
+	answer_cinder(home_bough)
 	# Coming home, the seeds are on the far side of every gap. They burn on
 	# their own once Cinder exists, or there would be no walk back at all.
 	var home: bool = bool(Game.flags.get("cinder_following", false))
 	for seed in seeds:
 		seed.kept = home
-	if player_near(480, 760):
+	if not home and player_near(480, 760):
 		whisper("hint_bridge", Vector2(690, ground_y - 330.0), "Hold %s on a seed, then leave it burning behind you." % InputDevice.lantern_word())

@@ -131,6 +131,10 @@ func _memory() -> void:
 		return
 	remembering = true
 	Game.set_flag("hands_seen")
+	d.open()
+	d.look(Vector2(1050, ground_y - 163), 2.36, 1.1)
+	d.gesture(-0.65)
+	await d.wait(1.28)
 	await d.panels([{
 		"art": Art.PANEL_HANDS,
 		"lines": [
@@ -138,8 +142,10 @@ func _memory() -> void:
 			"#The mask first. Then the cloak. The lantern last, to keep the word in.",
 			"#She did not make a mouth.",
 		],
-		"drift": Vector2(0.05, -0.02), "from": 1.04, "to": 1.17, "sound": "whisper",
+		"start": Vector2(0.76, 0.56), "focus": Vector2(0.52, 0.56),
+		"from": 1.55, "to": 1.08, "move": 8.5, "sound": "whisper", "quiet": 0.5, "silence_on": 2,
 	}])
+	d.close()
 	remembering = false
 
 func _record_closed() -> void:

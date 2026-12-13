@@ -40,7 +40,7 @@ func _ready() -> void:
 		sprite.centered = false
 		sprite.offset = Vector2(-sprite.texture.get_width() * 0.42, -sprite.texture.get_height())
 	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/flash.gdshader")
+	mat.shader = preload("res://shaders/chorister.gdshader")
 	sprite.material = mat
 	add_child(sprite)
 	light = PointLight2D.new()
@@ -56,7 +56,7 @@ func _ready() -> void:
 		wind_fx.texture = load(Art.MOTE)
 	wind_fx.material = Art.unshaded(true)
 	wind_fx.emitting = false
-	wind_fx.amount = 70
+	wind_fx.amount = 36 if Handset.on else 70
 	wind_fx.lifetime = 0.9
 	wind_fx.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	wind_fx.emission_rect_extents = Vector2(60, 420)
@@ -132,6 +132,11 @@ func _process(delta: float) -> void:
 	var here := keeper != null and absf(keeper.global_position.x - global_position.x) < 2400.0
 	AudioBed.hold("song_loop", here and not Game.talking, -15.0 + float(darkened) * 2.0)
 	if keeper == null or Game.talking or Game.revising:
+		if Game.staged and Game.director and Game.director.mode == "reveal":
+			face = -1.0
+			var breath: float = Game.director.performance(1)
+			want_lean = 0.16 * breath
+			ember = Vector3(0.35, 0.12, 0.04) * breath
 		_pose(delta)
 		return
 	var to := keeper.global_position - global_position

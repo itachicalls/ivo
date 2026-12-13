@@ -83,6 +83,8 @@ var air_now: AudioStreamPlayer
 var air_old: AudioStreamPlayer
 var air_name := ""
 var air_gain := 0.0
+var air_departure := 0.0
+var air_duck := 0.0
 var held := {}
 var heart: AudioStreamPlayer
 var tension := 0.0
@@ -91,6 +93,9 @@ var tension_want := 0.0
 var room_id := ""
 var floor_kind := "soil"
 var quiet := 0.0
+## Sustained silence belongs to a story mark, not to an auto-read timer.
+var stillness := 0.0
+var mix_depth := 0.0
 var gull_wait := 9.0
 var echo: AudioEffectReverb
 var muffle: AudioEffectLowPassFilter
@@ -258,6 +263,7 @@ func hold(id: String, on: bool, level: float = -20.0) -> void:
 
 func set_room(id: String) -> void:
 	room_id = id
+	stillness = 0.0
 	floor_kind = ROOM_FLOOR.get(id, "soil")
 	var e: Array = ROOM_ECHO.get(id, [0.4, 0.1])
 	if echo:
@@ -300,6 +306,8 @@ func music(track: String, fresh: bool = false) -> void:
 func air(bed_name: String) -> void:
 	if bed_name == air_name:
 		return
+	# Capture the gain actually reached if the player doubles back mid-fade.
+	air_departure = sin(air_gain * PI * 0.5) if air_now.playing else 0.0
 	var swap := air_old
 	air_old = air_now
 	air_now = swap
@@ -322,6 +330,14 @@ func apply_music() -> void:
 
 func _process(delta: float) -> void:
 	var paused := get_tree().paused
+	var depth := stillness
+	if Game.director and Game.director.mode == "reveal":
+		depth = 0.3
+	if mix_depth != depth:
+		mix_depth = move_toward(mix_depth, depth, delta * (1.12 if depth > mix_depth else 0.58))
+		# Apply to both halves of a crossfade. Keep isolated Foley and UI audible.
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), -62.0 * mix_depth * mix_depth)
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Air"), -64.0 * pow(mix_depth, 4.0))
 	quiet = maxf(0.0, quiet - delta)
 	var duck := 0.0
 	if Game.talking:
@@ -335,11 +351,17 @@ func _process(delta: float) -> void:
 	_fade(music_old, -60.0, delta, 16.0)
 	if music_old.playing and music_old.volume_db < -55.0:
 		music_old.stop()
+	# Equal-power handoff. Two independent dB ramps used to leave a hole
+	# in the ambience just as the camera opened onto the next room.
 	air_gain = move_toward(air_gain, 1.0, delta / 2.4)
-	_fade(air_now, AIR_DB + (-7.0 if paused else 0.0) + (-2.0 if Game.talking else 0.0) + linear_to_db(maxf(air_gain, 0.0005)), delta, 9.0)
-	_fade(air_old, -60.0, delta, 18.0)
-	if air_old.playing and air_old.volume_db < -55.0:
-		air_old.stop()
+	var duck_target := (-7.0 if paused else 0.0) + (-2.0 if Game.talking else 0.0)
+	air_duck = move_toward(air_duck, duck_target, delta * 14.0)
+	var angle := air_gain * PI * 0.5
+	air_now.volume_db = AIR_DB + air_duck + linear_to_db(maxf(sin(angle), 0.0005))
+	if air_old.playing:
+		air_old.volume_db = AIR_DB + air_duck + linear_to_db(maxf(air_departure * cos(angle), 0.0005))
+		if air_gain == 1.0:
+			air_old.stop()
 	if muffle:
 		muffle.cutoff_hz = lerpf(muffle.cutoff_hz, 650.0 if paused else 20000.0, 1.0 - exp(-7.0 * delta))
 	for id: String in held.keys():
@@ -400,7 +422,7 @@ func _is(thing: Object, what: String) -> bool:
 
 # The Aviary's gulls, heard from somewhere up in the dark.
 func _far_birds(delta: float, paused: bool) -> void:
-	if paused or not (room_id in AVIARY):
+	if paused or Game.staged or not (room_id in AVIARY):
 		return
 	gull_wait -= delta
 	if gull_wait <= 0.0:

@@ -25,10 +25,14 @@ func _ready() -> void:
 		var vine := Sprite2D.new()
 		vine.texture = load(Art.VINE)
 		vine.centered = false
-		var vs := stem / vine.texture.get_height()
-		vine.scale = Vector2(vs * 0.55, vs)
-		vine.position = Vector2(-vine.texture.get_width() * vs * 0.275, 0)
-		vine.modulate = Color(0.8, 0.78, 0.9)
+		# The painting trails off into single pixels below its last knot.
+		# End that knot inside the glass without moving the hittable fruit.
+		var tex := vine.texture.get_size()
+		vine.region_enabled = true
+		vine.region_rect = Rect2(0, 0, tex.x, tex.y * 0.765)
+		vine.scale = Vector2(stem * 0.76 / tex.y, (stem + 11.0) / vine.region_rect.size.y)
+		vine.position.x = -tex.x * vine.scale.x * 0.5
+		vine.modulate = Color(1.12, 1.08, 1.15)
 		pivot.add_child(vine)
 	fruit = Sprite2D.new()
 	if ResourceLoader.exists(Art.FRUIT):

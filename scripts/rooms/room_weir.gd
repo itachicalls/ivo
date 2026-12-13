@@ -8,6 +8,7 @@ extends SomnaRoom
 const HIGH := 540.0
 
 var verger: Interactable
+var first_cage: HangingCage
 
 func compose() -> void:
 	room_id = "weir"
@@ -42,9 +43,11 @@ func compose() -> void:
 	door.modulate = Color(0.8, 0.86, 0.92)
 	lamp(Vector2(450, g - HIGH - 150.0), Color("58e0c8"), 0.45, 300.0)
 	exit_to(Rect2(350, g - HIGH - 280.0, 110, 280), "choir", "from_weir")
+	if Game.flags.get("aviary_sung", false):
+		standing(Art.FOOTPRINTS, 340, 40.0, 5, true, g, 0.0)
 	checkpoint(640)
 	_verger()
-	cage(1800, g - 900.0, 0.07, 5.0)
+	first_cage = cage(1800, g - 900.0, 0.07, 5.0)
 	glints([Vector2(1690, g - 130.0), Vector2(1910, g - 130.0)])
 	checkpoint(2240)
 	gull(2540, g - 560.0)
@@ -91,6 +94,9 @@ func _verger_lines() -> PackedStringArray:
 
 func _process(_delta: float) -> void:
 	var g := ground_y
+	# The first candle lends its light to the water, then takes it back at thaw.
+	var lent := 1.0 if first_cage.is_held() else first_cage.charge
+	first_cage.candle.energy = 0.55 - 0.32 * lent
 	if player_near(1160, 1480):
 		whisper("hint_reflect", Vector2(1500, g - 340.0), "Hold %s on a reflection. The water remembers it." % InputDevice.lantern_word())
 	if player_near(2150, 2420):

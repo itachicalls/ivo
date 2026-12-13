@@ -9,7 +9,9 @@ uniform float mist_amount = 0.8;
 void vertex() {
 	vec2 world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 	float crown = 1.0 - UV.y;
-	VERTEX.x += sin(TIME * 0.9 + world.x * 0.004) * strength * 60.0 * crown;
+	float air = sin(TIME * 0.77 + world.x * 0.003) + 0.32 * sin(TIME * 1.42 + world.x * 0.008);
+	VERTEX.x += air * strength * 440.0 * crown;
+	VERTEX.y += cos(TIME * 0.83 + world.x * 0.004) * crown * 2.2;
 }
 
 void fragment() {

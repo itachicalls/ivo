@@ -237,6 +237,18 @@ static func unshaded(additive: bool = false) -> CanvasItemMaterial:
 		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	return mat
 
+## The same feathered ink used under the text, flattened under a planted foot.
+static func contact(parent: Node2D, wide: float) -> Sprite2D:
+	var pool := Sprite2D.new()
+	pool.texture = load(MIST_POOL)
+	pool.scale = Vector2(wide, wide * 0.18) / pool.texture.get_size()
+	pool.position.y = 3.0
+	pool.modulate = Color(0.08, 0.025, 0.13, 0.81)
+	pool.material = unshaded()
+	pool.show_behind_parent = true
+	parent.add_child(pool)
+	return pool
+
 static func sparks(parent: Node, at: Vector2, count: int, tint: Color, speed: float = 160.0, life: float = 0.5) -> void:
 	if not ResourceLoader.exists(MOTE):
 		return

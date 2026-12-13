@@ -1,6 +1,8 @@
 class_name GladeRoom
 extends SomnaRoom
 
+var home_bough: ShaderMaterial
+
 func compose() -> void:
 	room_id = "glade"
 	room_size = Vector2(6000, 1280)
@@ -14,7 +16,7 @@ func compose() -> void:
 	tour = [Vector2(520, g), Vector2(1250, g), Vector2(1680, 850), Vector2(2260, g), Vector2(3200, g), Vector2(4400, g), Vector2(5150, 830)]
 	grade(Color(0.58, 0.6, 0.82))
 	sky(Art.SKY)
-	backdrop(Art.GLADE, 0.4, 0.62, -10)
+	backdrop(Art.GLADE, 0.26, 0.62, -10, 1500.0)
 	haze(0.62, g - 90.0, 0.42, -9.0, -6)
 	tree(380, 700.0)
 	tree(1020, 800.0, true)
@@ -22,7 +24,7 @@ func compose() -> void:
 	tree(4120, 760.0, true)
 	tree(4700, 680.0)
 	tree(5150, 600.0, true, 0.55, 830.0)
-	tree(5680, 740.0)
+	home_bough = tree(5680, 740.0)
 	ground(1450, 1900, "orchard", 850.0, 3)
 	ground(4900, 5400, "orchard", 830.0, 3)
 	ground(-200, 2500)
@@ -63,6 +65,7 @@ func _vine(x: float, y: float, rope: float, arc: float) -> void:
 	add_child(vine)
 
 func _process(_delta: float) -> void:
+	answer_cinder(home_bough)
 	if player_near(1850, 2060):
 		whisper("hint_thorns", Vector2(2100, ground_y - 330.0), "Hold %s on the thorns until they draw back." % InputDevice.lantern_word())
 	if player_near(2200, 2520):

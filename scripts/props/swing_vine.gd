@@ -55,12 +55,18 @@ func _ready() -> void:
 # The painted parts: the line, and what hangs at the end of it.
 func _build() -> void:
 	var tex: Texture2D = load(Art.VINE) if ResourceLoader.exists(Art.VINE) else null
-	for _i in LINKS:
+	# Cut one continuous painted stem into the existing bending rig. Eight
+	# whole stems scaled to link height used to disappear at phone scale.
+	for i in LINKS:
 		var link := Sprite2D.new()
 		if tex:
 			link.texture = tex
-			var s := (length / float(LINKS)) / tex.get_height()
-			link.scale = Vector2(s * 0.85, s * 1.08)
+			var strip := tex.get_height() * 0.68 / LINKS
+			link.region_enabled = true
+			link.region_rect = Rect2(0, i * strip, tex.get_width(), strip + 2.0)
+			var s := length / (strip * LINKS)
+			link.scale = Vector2(s * 0.47, s * 1.085)
+			link.modulate = Color(1.32, 1.34, 1.26)
 		link.centered = true
 		segments.append(link)
 		link_h.append(absf(link.scale.y))

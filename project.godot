@@ -40,6 +40,14 @@ player_pos={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+wick={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+wick_rgb={
+"type": "vec3",
+"value": Vector3(1, 0.5, 0.2)
+}
 
 [rendering]
 

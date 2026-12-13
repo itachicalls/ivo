@@ -3,6 +3,8 @@ extends SomnaRoom
 
 # Aster's bedtime pages, still wet. Lines of light become a paragraph that holds.
 
+var reading_lights: Array[PointLight2D] = []
+
 func compose() -> void:
 	room_id = "ink"
 	room_size = Vector2(4600, 1200)
@@ -16,7 +18,8 @@ func compose() -> void:
 	tour = [Vector2(420, g), Vector2(1200, g), Vector2(2560, g - 344.0), Vector2(3400, g), Vector2(4100, g)]
 	grade(Color(0.55, 0.5, 0.78))
 	sky(Art.SKY)
-	backdrop(Art.INK_MARGIN, 0.45, 0.62, -10, 1280.0)
+	# Keep a single moon over the whole crossing, even on wide glass.
+	backdrop(Art.INK_MARGIN, 0.14, 0.566, -10, 1410.0)
 	view_top = g + 26.0 - 0.62 * 1280.0 + 4.0
 	haze(0.7, g - 30.0, 0.28, 4.0, -6, 360.0, Color(0.45, 0.35, 0.7))
 	ground(-200, 1500, "ink")
@@ -29,9 +32,16 @@ func compose() -> void:
 	_books(220)
 	_books(980, true)
 	_books(3180)
-	_books(4240, true)
-	for x in [160.0, 540.0, 920.0, 1320.0, 3240.0, 3560.0, 4080.0, 4520.0]:
+	_books(4540, true)
+	for x in [160.0, 540.0, 1320.0, 3240.0, 4520.0]:
 		_candle(x)
+	# The letter, the librarian, and the small desk, in the order the light returns.
+	for x in [4080.0, 3560.0, 920.0]:
+		var wick := _candle(x)
+		if wick:
+			reading_lights.append(wick)
+			if Game.flags.get("sentence", false):
+				wick.energy = 0.52
 	_blot(620, 130.0)
 	_blot(1100, 110.0)
 	_blot(1280, 70.0)
@@ -77,9 +87,9 @@ func _moth(x: float, y: float) -> void:
 	moth.position = Vector2(x, y)
 	add_child(moth)
 
-func _candle(x: float) -> void:
+func _candle(x: float) -> PointLight2D:
 	if not ResourceLoader.exists(Art.CANDLE):
-		return
+		return null
 	var one := Sprite2D.new()
 	one.texture = load(Art.CANDLE)
 	var sc := 86.0 / one.texture.get_height()
@@ -90,7 +100,7 @@ func _candle(x: float) -> void:
 	one.z_index = 5
 	one.material = Art.unshaded()
 	add_child(one)
-	lamp(Vector2(x, ground_y - 78.0), Color("e8a060"), 0.32, 200.0)
+	return lamp(Vector2(x, ground_y - 78.0), Color("e8a060"), 0.32, 200.0)
 
 func _books(x: float, flip: bool = false) -> void:
 	if not ResourceLoader.exists(Art.BOOK_STACK):
@@ -103,7 +113,7 @@ func _books(x: float, flip: bool = false) -> void:
 	pile.offset = Vector2(-pile.texture.get_width() * 0.5, -pile.texture.get_height())
 	pile.position = Vector2(x, ground_y + 8.0)
 	pile.z_index = 3
-	pile.material = Art.unshaded()
+	pile.modulate = Color(1.18, 1.05, 1.17)
 	add_child(pile)
 
 func _stroke(x: float, y: float) -> void:
@@ -117,6 +127,11 @@ func _page_lines() -> PackedStringArray:
 		Game.set_flag("sentence")
 		Game.syllables += 1
 		AudioBed.play("shard_take")
+		for i in reading_lights.size():
+			var tw := create_tween().set_trans(Tween.TRANS_SINE)
+			tw.tween_interval(i * 0.32)
+			tw.tween_property(reading_lights[i], "energy", 0.82, 0.22)
+			tw.tween_property(reading_lights[i], "energy", 0.52, 0.72)
 	return PackedStringArray([
 		"The stroke is yours. It was always yours.",
 		"A sentence will hold, if you write it with the moths.",

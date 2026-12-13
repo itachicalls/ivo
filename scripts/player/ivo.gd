@@ -36,6 +36,7 @@ var was_beaming := false
 ## Where a staged scene is leading him, while it leads him.
 var led := false
 var led_x := 0.0
+var hold_footing := false
 
 var strike_t := 0.0
 var strike_len := 0.22
@@ -56,6 +57,7 @@ var lantern_ang := 0.0
 var lantern_vel := 0.0
 
 var visual: Node2D
+var contact: Sprite2D
 var flip: Node2D
 var cloak: Sprite2D
 var cloak_mat: ShaderMaterial
@@ -87,6 +89,7 @@ func _ready() -> void:
 	col.shape = shape
 	col.position = Vector2(0, -76)
 	add_child(col)
+	contact = Art.contact(self, 172.0)
 	_build_rig()
 	light = PointLight2D.new()
 	light.color = Color("ffc48a")
@@ -196,7 +199,8 @@ func _physics_process(delta: float) -> void:
 	grab_lock = maxf(0.0, grab_lock - delta)
 	hurt_t = maxf(0.0, hurt_t - delta)
 	wind = move_toward(wind, 0.0, 700.0 * delta)
-	if suspended:
+	# A window can go dark mid-leap. Keep momentum until the camera is back.
+	if suspended or (hold_footing and Game.staged):
 		beaming = false
 		guarding = false
 		strike_t = 0.0
@@ -520,7 +524,7 @@ func talk_target() -> Node:
 	var best: Node = null
 	var best_d := 150.0
 	for n in get_tree().get_nodes_in_group("talkable"):
-		if not n.has_method("speak"):
+		if not n.has_method("speak") or not (n as Node2D).is_visible_in_tree():
 			continue
 		if n.has_method("ready_to_speak") and not n.ready_to_speak():
 			continue
@@ -608,8 +612,14 @@ func _dust(count: int) -> void:
 
 # ---------------------------------------------------------------- the painting moves
 
+## Signed performance cue: offer the light (+), draw it in (-). Never a beam.
+var offer := 0.0
+var gesture := 0.0
+
 func _visuals(delta: float) -> void:
 	var on_floor := is_on_floor() and not suspended
+	contact.visible = on_floor
+	contact.position.x = -facing * (8.0 + absf(velocity.x) * 0.035)
 	var speed := absf(velocity.x)
 	var moving := speed > 30.0 and on_floor
 	idle_t += delta
@@ -652,6 +662,8 @@ func _visuals(delta: float) -> void:
 		var q := land_squash / 0.16
 		sy = lerpf(sy, 0.84, q)
 		sx = lerpf(sx, 1.13, q)
+	gesture = lerpf(gesture, offer if Game.staged and not moving else 0.0, 1.0 - exp(-4.6 * delta))
+	lean -= gesture * 0.072
 	cloak.rotation = lerpf(cloak.rotation, lean, 1.0 - exp(-12.0 * delta))
 	cloak.scale = Vector2(sc * sx, sc * sy)
 	cloak.position = cloak_home + Vector2(0, -lift + (1.0 - sy) * TALL * 0.5)
@@ -665,7 +677,8 @@ func _visuals(delta: float) -> void:
 		hand.position = hand.position.lerp(Vector2(14, -112), 1.0 - exp(-3.2 * delta))
 	else:
 		visual.rotation = lerpf(visual.rotation, 0.0, 1.0 - exp(-8.0 * delta))
-		hand.position = hand.position.lerp(hand_home, 1.0 - exp(-10.0 * delta))
+		var rest := hand_home + Vector2(19.0 * gesture, -48.0 * maxf(gesture, 0.0) - 15.0 * minf(gesture, 0.0))
+		hand.position = hand.position.lerp(rest, 1.0 - exp(-10.0 * delta))
 	if guarding:
 		cloak.rotation = lerpf(cloak.rotation, -0.42, 1.0 - exp(-14.0 * delta))
 	var rise := 0.0 if on_floor else clampf(velocity.y / 900.0, -0.7, 1.0)
@@ -711,7 +724,7 @@ func _visuals(delta: float) -> void:
 	var oil := Game.soot
 	lantern.modulate = Color(1.25, 1.12 - (1.0 - oil) * 0.3, 1.0 - (1.0 - oil) * 0.45)
 	light.global_position = lantern_point()
-	light.energy = (0.34 + oil * 0.62) * (1.35 if beaming else 1.0)
+	light.energy = (0.34 + oil * 0.62) * (1.35 if beaming else 1.0 + gesture * 0.42)
 	light.texture_scale = Game.lantern_radius * 2.3 / 512.0
 	halo.global_position = light.global_position.lerp(global_position + Vector2(0, -96), 0.55)
 	var breath := 0.9 + sin(idle_t * 2.6) * 0.06 + sin(idle_t * 11.0) * 0.025
@@ -779,4 +792,10 @@ func _draw_slash() -> void:
 
 func _publish_light() -> void:
 	Game.lantern_position = lantern_point()
+	# The air and water see the actual swinging flame, including its temper
+	# and the hand's gesture. Puzzle reach is still governed by Game alone.
+	var p := Game.lantern_position
+	var c := light.color.srgb_to_linear()
+	RenderingServer.global_shader_parameter_set("wick", Vector4(p.x, p.y, Game.lantern_radius, light.energy))
+	RenderingServer.global_shader_parameter_set("wick_rgb", Vector3(c.r, c.g, c.b))
 	Game.note_soot()

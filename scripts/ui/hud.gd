@@ -26,6 +26,7 @@ var card: Control
 var card_numeral: Label
 var card_place: Label
 var card_tween: Tween
+var card_waiting := false
 const GLYPH := 150.0
 const RING_SIZE := 250.0
 const REACH := 108.0
@@ -323,8 +324,11 @@ func _process(delta: float) -> void:
 			dock_node.offset_bottom = -30.0 - Handset.bottom
 	_seat_meters()
 	_refresh_meters()
-	var show := InputDevice.runes_on()
-	runes.visible = show
+	var showing := _scene_showing()
+	runes.visible = InputDevice.runes_on() and not showing
+	# A scene can take the next touch before the HUD sees the finger lift.
+	if (not runes.visible or Game.talking) and (stick_index != -1 or not fingers.is_empty()):
+		_release_all()
 	# While someone is speaking any touch turns the page, so the runes step back.
 	runes.modulate.a = clampf(1.0 - cinema * 1.6, 0.0, 1.0)
 	Input.emulate_touch_from_mouse = Game.force_touch and not InputDevice.runes_held_off
@@ -375,7 +379,7 @@ func _process(delta: float) -> void:
 		_layout_menu()
 		_refresh_menu()
 	# The mask, the tally and the runes step back while a painting has the screen.
-	var plain := not _scene_showing()
+	var plain := not showing and not Game.staged
 	mask.visible = plain
 	cracks.visible = plain
 	for glint in tally:
@@ -389,22 +393,20 @@ func _process(delta: float) -> void:
 	if ledger:
 		ledger.visible = plain
 	if card:
-		card.visible = plain and not pause_layer.visible
-		if card.modulate.a > 0.01:
+		# Timed speech hints are visible even when the world isn't talking.
+		var speech_active: bool = Game.speech != null and Game.speech.active
+		card.visible = plain and not pause_layer.visible and not Game.talking and not speech_active
+		if card_tween and card_tween.is_valid():
+			if card.visible and card_waiting:
+				card_waiting = false
+				card_tween.play()
+			elif not card.visible and card_tween.is_running():
+				card_waiting = true
+				card_tween.pause()
+		if card.visible and card.modulate.a > 0.01:
 			_seat_card()
-	if Input.is_action_just_pressed("pause") and plain:
-		if not pause_layer.visible:
-			_set_paused(true)
-		elif help_open:
-			help_open = false
-			AudioBed.play("ui_back")
-		elif cloak_open:
-			cloak_open = false
-			menu_index = 6
-			AudioBed.play("ui_back")
-			_refresh_menu()
-		else:
-			_set_paused(false)
+	if Input.is_action_just_pressed("pause") and not showing and not retreat():
+		_set_paused(true)
 
 func _scene_showing() -> bool:
 	return Game.director != null and Game.director.showing()
@@ -458,9 +460,9 @@ func _layout_menu() -> void:
 		wide = minf(box.size.x - Handset.dip(16.0), maxf(box.size.x * 0.88, Handset.dip(280.0)))
 		title_h = Handset.dip(40.0)
 	_place(pause_title, Vector2(mid.x - wide * 0.5, box.position.y + (Handset.dip(16.0) if Handset.on else 28.0)), wide, title_h)
-	# Resume sits on the center of the screen, so a touch there still wakes the breath.
+	# Resume is the first row, even when the safe area compresses the menu.
 	# The pages sit just above the way out, which stays last.
-	var slots := [1, 0, 2, 3, 4, 5, 6, 8, 7]
+	var slots := [0, 1, 2, 3, 4, 5, 6, 8, 7]
 	var shown := 9
 	if cloak_open:
 		slots = [0, 1, 2, 3, 4, 5, 6, 7, 8]
@@ -473,8 +475,7 @@ func _layout_menu() -> void:
 	var top := box.position.y + (Handset.dip(16.0) if Handset.on else 28.0) + title_h + 6.0
 	var bottom := box.end.y - hint_lift - 4.0
 	step = minf(step, (bottom - top) / float(shown))
-	var first := mid.y - 26.0 - step
-	first = clampf(first, top, maxf(top, bottom - step * float(shown)))
+	var first := (top + bottom - step * float(shown)) * 0.5
 	for i in menu_rows.size():
 		var slot: int = slots[i]
 		_place(menu_rows[i], Vector2(mid.x - wide * 0.5, first + float(slot) * step), wide, step)
@@ -485,6 +486,7 @@ func _refresh_menu() -> void:
 	var by_hand := InputDevice.runes_on() or InputDevice.last == "touch"
 	help_label.visible = help_open
 	pause_title.visible = not help_open
+	pause_hint.visible = not help_open
 	if Handset.on:
 		pause_title.add_theme_font_size_override("font_size", int(Handset.dip(28.0)))
 		pause_hint.add_theme_font_size_override("font_size", int(Handset.dip(16.0)))
@@ -502,18 +504,24 @@ func _refresh_menu() -> void:
 		row.add_theme_font_size_override("font_size", row_size)
 	if help_open:
 		if pages_open:
-			help_label.text = Pages.journal() + "\n\n" + ("A touch closes this page." if by_hand else "E or Esc closes this page.")
+			help_label.text = Pages.journal() + "\n\n" + _close_hint(by_hand)
 		else:
 			help_label.text = _help_text(by_hand)
 	else:
 		if cloak_open:
 			var loose := "A thread is loose." if Game.craft_points > 0 else "The cloak is still gathering."
 			pause_hint.text = "Kept %d.  Felled %d.  %s" % [Game.calmed, Game.shattered, loose]
+		elif InputDevice.last == "pad":
+			pause_hint.text = "D-pad chooses. A confirms. B resumes."
 		else:
-			pause_hint.text = "Up and down choose. E confirms. Esc resumes." if not by_hand else "A touch chooses. A touch in the middle resumes."
+			pause_hint.text = "Up and down choose. E confirms. Esc resumes." if not by_hand else "Touch Resume to return."
+
+func _close_hint(by_hand: bool) -> String:
+	if InputDevice.last == "pad":
+		return "A or B closes this page."
+	return "A touch closes this page." if by_hand else "E or Esc closes this page."
 
 func _help_text(by_hand: bool) -> String:
-	var close := "A touch closes this page." if by_hand else "E or Esc closes this page."
 	var move := "the stick, or A and D" if by_hand else "A and D, or the stick"
 	return "\n".join([
 		"Move with %s." % move,
@@ -532,14 +540,14 @@ func _help_text(by_hand: bool) -> String:
 		"The cloak, in the pause, spends a thread on influence, the ward, the moths, or the shards.",
 		"%s pauses." % InputDevice.pause_word(),
 		"",
-		close,
+		_close_hint(by_hand),
 	])
 
 ## Moves the mark one row up or down the list as it is drawn, top to bottom.
 func _step_menu(way: int) -> void:
 	var order: Array[int] = [0, 1, 2, 3, 4]
 	if not cloak_open:
-		order = [1, 0, 2, 3, 4, 5, 6, 8, 7]
+		order = [0, 1, 2, 3, 4, 5, 6, 8, 7]
 	var at := order.find(menu_index)
 	if at < 0:
 		at = 0
@@ -576,6 +584,7 @@ func chapter(numeral: String, place: String) -> void:
 	if card_tween and card_tween.is_valid():
 		card_tween.kill()
 	card.modulate.a = 0.0
+	card_waiting = false
 	card_tween = create_tween()
 	card_tween.tween_interval(0.9)
 	card_tween.tween_property(card, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE)
@@ -623,9 +632,8 @@ func _craft_line(which: int, name: String) -> String:
 func _activate(i: int) -> void:
 	if cloak_open:
 		if i == 4:
-			cloak_open = false
-			menu_index = 6
-			AudioBed.play("ui_back")
+			retreat()
+			return
 		elif Game.spend(i):
 			AudioBed.play("ui_ok")
 		else:
@@ -675,11 +683,33 @@ func _read_names() -> void:
 	AudioBed.music(AudioBed.room_music(Game.room))
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Always release the original finger, even if controls disappeared mid-press.
+	if event is InputEventScreenTouch and not event.pressed:
+		_touch(event)
+		return
+	if _scene_showing():
+		return
+	if pause_layer.visible and event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+				if not help_open:
+					_step_menu(-1 if event.button_index == JOY_BUTTON_DPAD_UP else 1)
+			JOY_BUTTON_A:
+				if help_open:
+					retreat()
+				else:
+					_activate(menu_index)
+			JOY_BUTTON_B:
+				retreat()
+			_:
+				return
+		get_viewport().set_input_as_handled()
+		return
 	if pause_layer.visible and event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).keycode
-		if help_open and key != KEY_ESCAPE:
+		if help_open:
 			if key == KEY_E or key == KEY_ENTER or key == KEY_SPACE or key == KEY_Z:
-				help_open = false
+				retreat()
 			return
 		match key:
 			KEY_UP, KEY_W:
@@ -713,25 +743,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		_touch(event)
-	elif event is InputEventScreenDrag and event.index == stick_index:
+	elif event is InputEventScreenDrag and event.index == stick_index and not Game.talking:
 		var drag: Vector2 = (event as InputEventScreenDrag).position - stick_origin
 		InputDevice.set_move(clampf(drag.x / (stick_throw * 0.8), -1.0, 1.0))
 		knob.position = stick_origin + drag.limit_length(stick_throw)
 
 func _touch(event: InputEventScreenTouch) -> void:
-	if event.pressed and Game.talking and Game.speech != null:
-		Game.speech.advance()
+	if event.pressed and Game.talking:
+		if Game.speech != null:
+			Game.speech.advance()
 		return
 	if event.pressed and _rune_at(event.position) != "":
 		# A rune owns the touch. The world behind it must not swallow a second leap.
 		_press_at(event.position, event.index)
 		return
-	if event.pressed:
-		var keeper := get_tree().get_first_node_in_group("player") as Ivo
-		if keeper:
-			var world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
-			if keeper.listen_at(world):
-				return
 	if event.pressed:
 		# The mask is the only thing in the corner; touching it holds the breath.
 		if Rect2(mask.position - Vector2(30, 24), mask.size + Vector2(60, 48)).has_point(event.position):
@@ -746,7 +771,14 @@ func _touch(event: InputEventScreenTouch) -> void:
 				ring.position = rest
 				knob.position = rest
 				ring.modulate.a = 0.5
-		else:
+				return
+		# World interactions never steal a thumb from a visible HUD control.
+		var keeper := get_tree().get_first_node_in_group("player") as Ivo
+		if keeper:
+			var world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
+			if keeper.listen_at(world):
+				return
+		if not Handset.on:
 			var view := get_viewport().get_visible_rect().size
 			if event.position.x < view.x * 0.48 and stick_index < 0:
 				stick_index = event.index
@@ -846,7 +878,7 @@ func _release_all() -> void:
 
 func _pointer(at: Vector2) -> void:
 	if help_open:
-		help_open = false
+		retreat()
 		return
 	if cloak_open:
 		var picked := _row_at(at)
@@ -855,7 +887,7 @@ func _pointer(at: Vector2) -> void:
 			_activate(picked)
 		return
 	var row := _row_at(at)
-	# Empty space, and the center row, both resume. A listed row does what it says.
+	# Empty space and the Resume row both return to play.
 	if row <= 0:
 		_activate(0)
 	else:
@@ -868,7 +900,9 @@ func retreat() -> bool:
 		return false
 	if help_open:
 		help_open = false
+		pages_open = false
 		AudioBed.play("ui_back")
+		_refresh_menu()
 	elif cloak_open:
 		cloak_open = false
 		menu_index = 6
@@ -880,8 +914,12 @@ func retreat() -> bool:
 
 func _set_paused(value: bool) -> void:
 	if value:
+		# Global action polling still sees Escape after the title consumes it.
+		if _scene_showing() or get_parent().get("title") != null:
+			return
 		_release_all()
 		help_open = false
+		pages_open = false
 		cloak_open = false
 		menu_index = 0
 		_layout_menu()

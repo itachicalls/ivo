@@ -10,6 +10,10 @@ var base := 1.0
 var pending := ""
 var said_flag := ""
 var face := 1.0
+var light: PointLight2D
+var emerging := false
+var arrival := 0.0
+var mark := Vector2.ZERO
 
 func _ready() -> void:
 	add_to_group("talkable")
@@ -24,7 +28,7 @@ func _ready() -> void:
 		sprite.offset = Vector2(-tex.get_width() * 0.5, -tex.get_height())
 		sprite.material = Art.unshaded()
 	add_child(sprite)
-	var light := PointLight2D.new()
+	light = PointLight2D.new()
 	light.color = Color("ff8a4a")
 	light.energy = 0.5
 	light.position = Vector2(0, -70)
@@ -44,16 +48,37 @@ func _ready() -> void:
 func ready_to_speak() -> bool:
 	return visible and pending != ""
 
+func emerge(at: Vector2) -> void:
+	mark = at
+	global_position = at
+	face = -1.0
+	arrival = 0.0
+	emerging = true
+	modulate.a = 0.0
+
 func _process(delta: float) -> void:
 	var follow: bool = bool(Game.flags.get("cinder_following", false))
 	visible = follow and not Game.revising
 	if not follow:
+		pending = ""
+		emerging = false
 		return
 	var body := get_tree().get_first_node_in_group("player") as Ivo
 	if body == null:
 		return
 	t += delta
 	var goal := body.global_position + Vector2(-92.0 * body.facing, 0)
+	if emerging and (not Game.staged or Game.room != "pear"):
+		emerging = false
+	if emerging:
+		arrival += delta
+		var reveal := smoothstep(0.18, 1.52, arrival)
+		goal = mark + Vector2(115.0 * reveal, -64.0 * sin(reveal * PI))
+		modulate.a = smoothstep(0.0, 0.9, arrival)
+		light.energy = 0.5 * modulate.a + 0.45 * sin(reveal * PI)
+	else:
+		modulate.a = 1.0
+		light.energy = 0.6 * LightSeed.heartbeat()
 	var before := global_position.x
 	global_position = global_position.lerp(goal, 1.0 - exp(-3.0 * delta))
 	var pace := absf(global_position.x - before) / maxf(delta, 0.0001)

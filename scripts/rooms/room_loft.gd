@@ -47,14 +47,15 @@ func compose() -> void:
 	page("aviary", Vector2(2660, g - 354.0))
 	gull(4200, g - 560.0)
 	candle_cage(4420, PackedStringArray(["A choir-book, swollen with water. One verse has been cut out with a keeper's knife."]))
-	lamp(Vector2(900, g - 400.0), Color("ffc48a"), 0.35, 520.0)
+	var spill := Color("86bbc5") if Game.flags.get("aviary_name_lost", false) else Color("ffc48a")
+	lamp(Vector2(900, g - 400.0), spill, 0.35, 520.0)
 	lamp(Vector2(2850, g - 380.0), Color("58e0c8"), 0.3, 560.0)
-	lamp(Vector2(4300, g - 400.0), Color("ffc48a"), 0.35, 520.0)
+	lamp(Vector2(4300, g - 400.0), spill, 0.35, 520.0)
 	exit_to(Rect2(-20, g - 500.0, 120, 620), "nave", "from_loft")
 	exit_to(Rect2(4880, g - 500.0, 160, 620), "choir", "from_loft")
 	aviary_foreground()
 	fireflies(Color(0.8, 1.5, 1.4, 0.8), 0.8)
 
 func _process(_delta: float) -> void:
-	if player_near(4480, 4760):
+	if not Game.flags.get("aviary_sung", false) and player_near(4480, 4760):
 		whisper("hint_song", Vector2(4700, ground_y - 360.0), "Past this door it is singing. Listen to each window before you choose.")

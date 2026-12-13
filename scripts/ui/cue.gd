@@ -20,6 +20,8 @@ func _ready() -> void:
 		backing.modulate = Color(0.04, 0.015, 0.07, 0.0)
 		add_child(backing)
 	label = Label.new()
+	# Keep the ink and lettering legible as the lantern swings past the cue.
+	label.material = Art.unshaded()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -45,6 +47,9 @@ func _process(delta: float) -> void:
 	shown = lerpf(shown, want, 1.0 - exp(-8.0 * delta))
 	if line != "":
 		text = line
+		# Low anchors (a letter, seed or swinging grip) put the type across
+		# the mask. Leave room for two lines above the keeper's silhouette.
+		at.y = minf(at.y, keeper.global_position.y - 274.0)
 		global_position = at
 		Handset.hold_on_screen(self, label, 780.0, 90.0)
 	label.text = text
@@ -79,7 +84,7 @@ func _find(keeper: Node2D) -> Array:
 			tall = own
 		elif ear is CinderFollow:
 			tall = CinderFollow.TALL
-		return ["Press %s to listen." % InputDevice.listen_word(), ear.global_position + Vector2(0, -tall - 56.0)]
+		return [InputDevice.listen_prompt(), ear.global_position + Vector2(0, -tall - 56.0)]
 	var pool := _reflection(keeper)
 	if pool:
 		return ["Hold %s on the reflection." % InputDevice.lantern_word(), pool.hit_center() + Vector2(0, -120)]
@@ -138,6 +143,8 @@ func _near_group(keeper: Node2D, group: String, reach: float) -> Node2D:
 	var best_d := reach
 	for n in get_tree().get_nodes_in_group(group):
 		if not n is Node2D:
+			continue
+		if group == "foe" and (n is MourningPear or n is Chorister or n.get("calmed") == true or n.get("folded") == true):
 			continue
 		var at := n as Node2D
 		var d := absf(keeper.global_position.x - at.global_position.x) + absf(keeper.global_position.y - at.global_position.y) * 0.45

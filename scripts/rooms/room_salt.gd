@@ -19,7 +19,7 @@ func compose() -> void:
 	tour = [Vector2(480, g), Vector2(1200, g), Vector2(2380, g - 360.0), Vector2(3300, g), Vector2(3950, g), Vector2(4900, g)]
 	grade(Color(0.78, 0.66, 0.58))
 	sky(Art.SKY)
-	backdrop(Art.SALT_STAGE, 0.42, 0.6, -10, 1560.0)
+	backdrop(Art.SALT_STAGE, 0.19, 0.6, -10, 1560.0)
 	view_top = ground_y + 26.0 - 0.6 * 1560.0 + 4.0
 	haze(0.5, g - 40.0, 0.18, 2.0, -6, 300.0, Color(0.7, 0.5, 0.55))
 	ground(-200, 1500, "salt")

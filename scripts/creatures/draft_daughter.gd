@@ -11,7 +11,7 @@ signal settled(kept: bool)
 
 const TALL := 300.0
 const LINES: Array[String] = [
-	"Why was she allowed to finish.",
+	"Why was she allowed to finish?",
 	"There is no answer that will do.",
 	"Leave me the road. I will stand where I choose.",
 ]
@@ -42,6 +42,7 @@ var moth: Sprite2D
 func _ready() -> void:
 	z_index = 6
 	home = position.x
+	Art.contact(self, 132.0)
 	sprite = Sprite2D.new()
 	if ResourceLoader.exists(Art.DRAFT):
 		sprite.texture = load(Art.DRAFT)
@@ -177,6 +178,8 @@ func _process(delta: float) -> void:
 		if absf(side) > 14.0:
 			face = signf(side)
 	var mouth := 0.0
+	if Game.staged and Game.director:
+		mouth = -0.58 * Game.director.performance(1)
 	if not done and keeper and not Game.talking and not Game.revising:
 		var far := absf(keeper.global_position.x - global_position.x)
 		if state == "sulk":
@@ -280,7 +283,8 @@ func _show(delta: float, mouth: float) -> void:
 			"winded":
 				lean = -0.2
 		sprite.rotation = lerpf(sprite.rotation, lean * face, 1.0 - exp(-9.0 * delta))
-		sprite.position.y = sin(t * 1.6) * 2.0
+		# Her painted feet end above the transparent skirt of the plate.
+		sprite.position.y = 27.0 + sin(t * 1.6) * 2.0
 		if not done:
 			sprite.modulate = Color.WHITE.lerp(Color(1.25, 1.15, 0.9), calm)
 		elif kept:

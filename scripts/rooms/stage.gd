@@ -4,6 +4,7 @@ extends Node2D
 const TILE_W := 1280.0
 const TILE_H := 720.0
 const CAP_INSET := 430.0
+const Atmosphere := preload("res://scripts/rooms/atmosphere.gd")
 
 var room_id := ""
 var room_size := Vector2(3200, 1280)
@@ -25,6 +26,9 @@ func _ready() -> void:
 	add_to_group("room")
 	rng.seed = 7
 	compose()
+	var air := Atmosphere.new()
+	add_child(air)
+	air.dress(room_id, ground_y)
 	_kill_plane()
 	_side_walls()
 
@@ -104,6 +108,15 @@ func backdrop(path: String, scroll: float, horizon: float, z: int, height: float
 	layer.repeat_size = Vector2(piece_w * 2.0, 0.0)
 	layer.repeat_times = 3
 	layer.z_index = z
+	var distance_ink := ShaderMaterial.new()
+	distance_ink.shader = preload("res://shaders/distance.gdshader")
+	var drowned := room_id in ["weir", "nave", "loft", "choir"]
+	var inside := room_id in ["ribs", "nursery", "ink", "salt", "canopy", "conservatory"]
+	distance_ink.set_shader_parameter("dusk", Color("193546" if drowned else "301e46"))
+	distance_ink.set_shader_parameter("veil", 0.32 if inside else 0.22)
+	distance_ink.set_shader_parameter("pulse", 0.035 if inside else 0.12)
+	distance_ink.set_shader_parameter("reflected", drowned and room_id != "nave")
+	distance_ink.set_shader_parameter("top_edge", 0.0 if inside else 1.0)
 	for i in 2:
 		var sprite := Sprite2D.new()
 		sprite.texture = tex
@@ -111,7 +124,7 @@ func backdrop(path: String, scroll: float, horizon: float, z: int, height: float
 		sprite.flip_h = i == 1
 		sprite.scale = Vector2(piece_w / float(tex.get_width()), sc)
 		sprite.position = Vector2(i * piece_w, ground_y + 26.0 - horizon * height)
-		sprite.material = Art.unshaded()
+		sprite.material = distance_ink
 		sprite.modulate = tint
 		layer.add_child(sprite)
 	add_child(layer)
@@ -127,6 +140,8 @@ func haze(scroll: float, y: float, alpha: float, drift: float, z: int, tall: flo
 	layer.repeat_times = 3
 	layer.autoscroll = Vector2(drift, 0.0)
 	layer.z_index = z
+	var air := ShaderMaterial.new()
+	air.shader = Atmosphere.AIR
 	for i in 2:
 		var sprite := Sprite2D.new()
 		sprite.texture = tex
@@ -134,7 +149,7 @@ func haze(scroll: float, y: float, alpha: float, drift: float, z: int, tall: flo
 		sprite.flip_h = i == 1
 		sprite.scale = Vector2(wide / tex.get_width(), tall / tex.get_height())
 		sprite.position = Vector2(i * wide, y - tall * 0.5)
-		sprite.material = Art.unshaded()
+		sprite.material = air
 		sprite.modulate = Color(tint.r, tint.g, tint.b, alpha)
 		layer.add_child(sprite)
 	add_child(layer)
@@ -161,7 +176,7 @@ func pit_mist(x0: float, x1: float) -> void:
 		tw.tween_property(sprite, "position:x", sprite.position.x + swing, 7.0 + i * 2.5)
 		tw.tween_property(sprite, "position:x", sprite.position.x - swing, 7.0 + i * 2.5)
 
-func tree(x: float, height: float = 720.0, flip: bool = false, glow: float = 0.55, y: float = -1.0, kind: int = -1) -> void:
+func tree(x: float, height: float = 720.0, flip: bool = false, glow: float = 0.55, y: float = -1.0, kind: int = -1) -> ShaderMaterial:
 	if kind < 0:
 		kind = tree_count % 3
 	tree_count += 1
@@ -169,7 +184,7 @@ func tree(x: float, height: float = 720.0, flip: bool = false, glow: float = 0.5
 	if not ResourceLoader.exists(path):
 		path = Art.TREE
 	if not ResourceLoader.exists(path):
-		return
+		return null
 	if y < 0.0:
 		y = ground_y
 	var tex: Texture2D = load(path)
@@ -187,6 +202,12 @@ func tree(x: float, height: float = 720.0, flip: bool = false, glow: float = 0.5
 	mat.set_shader_parameter("glow", glow)
 	sprite.material = mat
 	add_child(sprite)
+	return mat
+
+# Only the fruit in the chosen bough answers; the trunk and mist stay still.
+func answer_cinder(bough: ShaderMaterial) -> void:
+	if bough and Game.flags.get("cinder_following", false):
+		bough.set_shader_parameter("glow", 0.55 + (LightSeed.heartbeat() - 0.8) * 2.5)
 
 func foreground(canopy: float = -1.0) -> void:
 	if canopy < 0.0:
@@ -212,13 +233,10 @@ func _fg(layer: Node, path: String, at: Vector2, height: float, from_bottom: boo
 	sprite.texture = tex
 	sprite.scale = Vector2(sc, sc)
 	sprite.position = Vector2(at.x, at.y - height * 0.5 if from_bottom else at.y + height * 0.5)
-	sprite.material = Art.unshaded()
-	sprite.modulate = Color(0.1, 0.06, 0.15, 0.96)
+	var iron := path == Art.FG_CHAIN_A or path == Art.FG_CHAIN_B
+	var shade := Color("100d21", 0.94) if iron else Color("180e26", 0.93)
+	sprite.material = Atmosphere.cutout(shade, 0.024, false, at.x, not from_bottom, 0.006 if iron else 0.024)
 	layer.add_child(sprite)
-	var tw := create_tween().set_loops()
-	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(sprite, "rotation", 0.025, 3.1 + at.x * 0.0004)
-	tw.tween_property(sprite, "rotation", -0.025, 3.1 + at.x * 0.0004)
 
 func fireflies(tint: Color = Color(1.7, 1.35, 0.7, 0.9), density: float = 1.0, middle: float = -1.0, reach: float = 430.0) -> void:
 	if not ResourceLoader.exists(Art.MOTE):
@@ -227,8 +245,12 @@ func fireflies(tint: Color = Color(1.7, 1.35, 0.7, 0.9), density: float = 1.0, m
 		middle = ground_y - 360.0
 	var flies := CPUParticles2D.new()
 	flies.texture = load(Art.MOTE)
-	flies.material = Art.unshaded(true)
-	flies.amount = int(clampf(room_size.x / 52.0 * density * maxf(1.0, reach / 430.0), 24.0, 220.0))
+	var motes := ShaderMaterial.new()
+	motes.shader = Atmosphere.FLECK
+	motes.set_shader_parameter("current", 1.4 if room_id in ["bridge", "canopy", "glade"] else 0.65)
+	flies.material = motes
+	var budget := 100.0 if Handset.on else 200.0
+	flies.amount = int(clampf(room_size.x / 52.0 * density * maxf(1.0, reach / 430.0), 24.0, budget))
 	flies.lifetime = 7.0
 	flies.preprocess = 7.0
 	flies.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
@@ -239,6 +261,16 @@ func fireflies(tint: Color = Color(1.7, 1.35, 0.7, 0.9), density: float = 1.0, m
 	flies.gravity = Vector2(0, -3)
 	flies.initial_velocity_min = 5.0
 	flies.initial_velocity_max = 22.0
+	match room_id:
+		"bridge", "canopy":
+			flies.spread = 32.0
+			flies.initial_velocity_max = 58.0
+		"ink", "salt", "nursery", "ribs", "conservatory":
+			flies.gravity = Vector2(0, 1.5)
+			flies.initial_velocity_max = 12.0
+		"weir", "nave", "loft", "choir":
+			flies.direction = Vector2.UP
+			flies.spread = 55.0
 	flies.scale_amount_min = 0.1
 	flies.scale_amount_max = 0.3
 	var fade := Gradient.new()
@@ -282,16 +314,21 @@ func ground(x0: float, x1: float, kind: String = "orchard", y: float = -1.0, z: 
 	if has_edge:
 		var edge := painted(str(info["edge"]))
 		var lip: float = float(info["lip"]) * TILE_W
+		var binding: ShaderMaterial
+		# On the island the two painted covers overlap each other, not brick.
+		if kind == "ink" and cap_l != cap_r:
+			binding = ShaderMaterial.new()
+			binding.shader = preload("res://shaders/ink_binding.gdshader")
 		if cap_l:
 			var left := x0 - 8.0 - TILE_W + lip
-			_slice(holder, edge, left, true, left, mid if narrow else left + TILE_W, top)
+			_slice(holder, edge, left, true, left, mid if narrow else left + TILE_W, top, binding)
 		if cap_r:
 			var right := x1 + 8.0 - lip
-			_slice(holder, edge, right, false, mid if narrow else right, right + TILE_W, top)
+			_slice(holder, edge, right, false, mid if narrow else right, right + TILE_W, top, binding)
 	if bool(info["tufts"]):
 		_tufts(x0 + 40.0 if cap_l else maxf(x0, 0.0), x1 - 40.0 if cap_r else minf(x1, room_size.x), y)
 
-func _slice(holder: Node2D, tex: Texture2D, tex_left: float, flip: bool, a: float, b: float, top: float) -> void:
+func _slice(holder: Node2D, tex: Texture2D, tex_left: float, flip: bool, a: float, b: float, top: float, binding: ShaderMaterial = null) -> void:
 	a = maxf(a, tex_left)
 	b = minf(b, tex_left + TILE_W)
 	if b - a < 1.0:
@@ -308,6 +345,7 @@ func _slice(holder: Node2D, tex: Texture2D, tex_left: float, flip: bool, a: floa
 	sprite.region_enabled = true
 	sprite.region_rect = Rect2(u0, 0.0, u1 - u0, TILE_H)
 	sprite.flip_h = flip
+	sprite.material = binding
 	sprite.position = Vector2(a, top)
 	holder.add_child(sprite)
 
@@ -570,6 +608,7 @@ func cage(x: float, hang_from: float, sway: float = 0.1, period: float = 4.6, su
 	one.surface = surface
 	one.sway = sway
 	one.period = period
+	Atmosphere.suspension(self, one.position)
 	# The cage's foot hangs `clear` above the water, so a keeper can stand under it.
 	one.drop = maxf(60.0, surface - clear - one.tall - hang_from)
 	add_child(one)
@@ -583,7 +622,7 @@ func pillar(x: float, tall: float = 980.0, flip: bool = false, z: int = -4, tint
 
 ## Chains hanging in front of the camera at the top, reeds at the bottom.
 func aviary_foreground(canopy: float = -1.0) -> void:
-	if canopy < 0.0:
+	if canopy == -1.0:
 		canopy = ground_y - 830.0
 	var layer := Parallax2D.new()
 	layer.scroll_scale = Vector2(1.28, 1.0)
@@ -634,6 +673,8 @@ func bell(x: float, y: float, travel: Vector2 = Vector2.ZERO, period: float = 6.
 func ring(x: float, y: float, rope: float, arc: float = 0.8) -> PerchRing:
 	var one := PerchRing.new()
 	one.position = Vector2(x, y)
+	if room_id != "canopy":
+		Atmosphere.suspension(self, one.position)
 	one.length = rope
 	one.reach = arc
 	add_child(one)
@@ -665,7 +706,16 @@ func candle_cage(x: float, lines: PackedStringArray, lift: float = 150.0, y: flo
 	# The moth comes down to the cage's door, not to the top of its chain.
 	one.tall = lift + tall * 0.62
 	one.freeze()
-	lamp(Vector2(x, floor_y - lift - tall * 0.35), Color("ffc27a"), 0.5, 300.0)
+	var candle := lamp(Vector2(x, floor_y - lift - tall * 0.35), Color("ffc27a"), 0.5, 300.0)
+	if Game.flags.get("aviary_sung", false):
+		# The open door keeps its candle only if the name survived the song.
+		if Game.flags.get("aviary_true", false):
+			candle.energy = 0.78
+			candle.color = Color("ffda94")
+		else:
+			candle.energy = 0.0
+			if one.art:
+				one.art.self_modulate = Color(0.68, 0.82, 0.92)
 	return one
 
 ## Something that can be listened to, with lines that may change.

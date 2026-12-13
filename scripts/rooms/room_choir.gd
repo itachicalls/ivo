@@ -35,7 +35,8 @@ func compose() -> void:
 	haze(0.62, g - 40.0, 0.36, 6.0, -6, 520.0, Color(0.72, 0.95, 0.95))
 	pillar(140, 1100.0)
 	pillar(1000, 1040.0, true)
-	pillar(2000, 1200.0, false, -4, Color(0.5, 0.58, 0.68), g - PERCH + 40.0)
+	# The broken column ends under the perch; leave clean sky behind the masks.
+	pillar(2000, 605.0, false, -4, Color(0.5, 0.58, 0.68), g - PERCH + 40.0)
 	pillar(2620, 1040.0, true)
 	pillar(3560, 1100.0)
 	ground(-200, 1100, "aviary")
@@ -64,7 +65,7 @@ func compose() -> void:
 	glints([Vector2(1380, g - 120.0), Vector2(2300, g - 120.0), Vector2(2900, g - 300.0)])
 	exit_to(Rect2(-20, g - 500.0, 120, 620), "loft", "from_choir")
 	_high_door()
-	aviary_foreground()
+	aviary_foreground(-218.0)
 	fireflies(Color(1.2, 1.3, 1.5, 0.8), 0.8)
 
 func _pane(kind: String, art: String, at: Vector2, line: String) -> void:
@@ -129,8 +130,9 @@ func _end(true_verse: bool) -> void:
 	Game.set_flag("pendulum")
 	var d := Game.director as Director
 	if d != null:
-		d.open()
-		d.look(chorister.global_position + Vector2(0, -260), 0.8)
+		d.open(true)
+		d.look(chorister.global_position + Vector2(0, -145 if true_verse else 200), 1.22 if true_verse else 1.8, 1.55)
+		d.gesture(0.58 if true_verse else -0.8)
 		await d.wait(1.8)
 		if true_verse:
 			await d.panels([{"art": Art.PANEL_FIELD, "lines": [
@@ -138,15 +140,22 @@ func _end(true_verse: bool) -> void:
 				"Her griefs hang in glass. They have learned to breathe.",
 				"And one of them is not a grief. One of them is a—",
 				"#The water closes over the last word.",
-			], "drift": Vector2(0.03, 0.04), "from": 1.1, "to": 1.02}])
+			], "start": Vector2(0.52, 0.45), "from": 1.56, "to": 1.0, "move": 16.0,
+				"quiet": 0.62, "silence_on": 3, "sound": "thaw"}])
 		else:
+			AudioBed.stillness = 1.0
+			await d.wait(0.9)
 			await d.say(chorister.global_position + Vector2(0, -620), PackedStringArray(["#A name goes out of the song."]))
+			AudioBed.stillness = 0.0
 		if not is_inside_tree():
 			return
-		d.look(gold.grip_point(), 0.86)
+		d.look(gold.grip_point(), 1.27, 1.12)
+		await d.wait(0.96)
 		AudioBed.play("ring_catch")
 		Fx.ring(self, gold.grip_point(), 300.0, Color(1.6, 1.3, 0.7, 0.9), 0.8)
-		await d.wait(1.4)
+		await d.wait(0.98)
+		d.look_back()
+		await d.wait(0.8)
 		d.close()
 	if door and ResourceLoader.exists(Art.WEIR_DOOR_OPEN):
 		door.texture = load(Art.WEIR_DOOR_OPEN)

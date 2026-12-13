@@ -164,7 +164,10 @@ func _physics_process(delta: float) -> void:
 	if folded:
 		rest = minf(1.0, rest + delta * 0.8)
 	elif Game.talking or Game.revising:
-		pass
+		if Game.staged and Game.director and Game.director.mode == "reveal":
+			# The first reading runs over the wax, never over the keeper.
+			gaze_x = move_toward(gaze_x, 4760.0 if Game.director.shot_i == 0 else 5500.0, 620.0 * delta)
+			gaze_dir = -1.0
 	else:
 		match state:
 			"sweep":

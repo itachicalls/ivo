@@ -51,7 +51,14 @@ var way_doors := {}
 # The later flowers are a way, up above the hall, once each one has opened.
 func _later_ways() -> void:
 	var g := ground_y
-	ledge(Art.LEDGE_STONE, 860, g - 440.0, 1100.0, true, 0.16)
+	# The lintel used to hang almost to Maren's head. Keep the walk row and
+	# collision where they are, and compress only the stone below that row.
+	var gallery := ledge(Art.LEDGE_STONE, 860, g - 440.0, 1100.0, true, 0.16)
+	for piece in gallery.get_children():
+		if piece is Sprite2D:
+			piece.scale.y *= 0.32
+			piece.position.y *= 0.32
+			piece.modulate = Color(0.77, 0.72, 0.86)
 	flower_ink = _bud(1788, g - 410.0, Color(0.85, 0.55, 0.35), "ink_open")
 	flower_ribs = _bud(1864, g - 360.0, Color(0.95, 0.55, 0.6), "ribs_open")
 	flower_salt = _bud(1936, g - 418.0, Color(0.95, 0.8, 0.55), "salt_open")
@@ -72,7 +79,7 @@ func _bud(x: float, y: float, tint: Color, flag: String) -> Sprite2D:
 
 func _way_door(x: float, flag: String, room: String) -> void:
 	var open: bool = Game.flags.get(flag, false)
-	var door := prop(Art.WEIR_DOOR_OPEN if open else Art.WEIR_DOOR, Vector2(x, ground_y - 440.0 - 150.0), 200, 3)
+	var door := prop(Art.WEIR_DOOR_OPEN if open else Art.WEIR_DOOR, Vector2(x, ground_y - 440.0 - 91.0), 200, 3)
 	door.modulate = Color(0.75, 0.7, 0.85)
 	way_doors[flag] = door
 	var area := Area2D.new()
@@ -117,14 +124,23 @@ func _coat() -> void:
 	coat.position = Vector2(700, ground_y)
 	add_child(coat)
 	coat.setup(Art.COAT, 150, PackedStringArray())
+	if Game.flags.get("parry", false) and coat.art:
+		# Keep the hook's listening mark after the little coat has gone.
+		coat.art.hide()
 	coat.source = _coat_lines
 	coat.voice = "coat"
 
 func _letter() -> void:
+	# The desk appears again on the near ink bank. Here the chair faces Maren.
+	var desk := standing(Art.INK_DESK, 940, 168.0, 2)
+	desk.modulate = Color(0.92, 0.78, 0.82)
+	lamp(Vector2(941, ground_y - 149), Color("ffbc72"), 0.42, 216.0)
 	var letter := Interactable.new()
-	letter.position = Vector2(980, ground_y - 96)
+	letter.position = Vector2(978, ground_y - 119)
 	add_child(letter)
-	letter.setup(Art.LETTER, 84, PackedStringArray(), 0.0)
+	letter.setup(Art.LETTER, 56, PackedStringArray(), 0.0)
+	letter.freeze()
+	letter.art.rotation = -0.14
 	letter.source = _letter_lines
 	letter.voice = "letter"
 
@@ -134,11 +150,12 @@ func _maren() -> void:
 	maren.position = Vector2(1280, ground_y)
 	add_child(maren)
 	maren.setup(Art.MAREN, 262, PackedStringArray())
+	Art.contact(maren, 165.0)
 	maren.turns = true
 	maren.source = _maren_lines
 
 func _coat_lines() -> PackedStringArray:
-	if bool(Game.flags.get("parry", false)) or bool(Game.flags.get("salt_open", false)):
+	if bool(Game.flags.get("parry", false)):
 		if Game.calmed > 0:
 			return PackedStringArray(["She is wearing it. The moths are quieter."])
 		return PackedStringArray(["The hook is empty. Maren put it somewhere dark."])
@@ -253,7 +270,7 @@ func _footprints() -> void:
 
 func _process(_delta: float) -> void:
 	if beat == "" and not Game.staged and Game.flags.get("met_maren", false) and player_near(560, 840):
-		whisper("hint_listen", Vector2(700, ground_y - 330.0), "A moth is waiting. Press %s to listen." % InputDevice.listen_word())
+		whisper("hint_listen", Vector2(700, ground_y - 330.0), "A moth is waiting. " + InputDevice.listen_prompt())
 	_flowers()
 	_maybe_beat()
 
@@ -331,7 +348,8 @@ func _open_way(way: String) -> void:
 		beat = ""
 		return
 	d.open()
-	await d.say(Vector2(860, ground_y - 620), PackedStringArray(["#" + line]))
+	d.look(bloom_s.global_position + Vector2(0, 60), 1.82, 1.1)
+	await d.say(bloom_s.global_position, PackedStringArray(["#" + line]))
 	if is_inside_tree():
 		d.close()
 	beat = ""
@@ -389,11 +407,9 @@ func _open_door() -> void:
 # He comes home with her. Maren says his name, and the first flower opens.
 func _return_scene() -> void:
 	var d := Game.director as Director
-	Game.set_flag("maren_witnessed")
-	if maren:
-		maren.freeze()
 	Game.soot = 1.0
 	if d == null:
+		Game.set_flag("maren_witnessed")
 		Game.set_flag("orchard_open")
 		beat = ""
 		return
@@ -401,27 +417,37 @@ func _return_scene() -> void:
 	await d.lead(1520.0, 8.0)
 	if not is_inside_tree():
 		return
-	d.look(Vector2(1400, ground_y - 260), 1.12)
+	d.look(Vector2(1440, ground_y - 178), 1.94, 1.35)
 	await d.say(Vector2(1280, ground_y - 360), PackedStringArray([
 		"You were to mend the crack.",
 		"Not stand inside it.",
 	]))
 	if not is_inside_tree():
 		return
+	d.gesture(0.55)
+	d.look(Vector2(1500, ground_y - 155), 2.31, 1.25)
 	await d.say(_cinder_at(), PackedStringArray(["*You opened me once already."]))
 	if not is_inside_tree():
 		return
-	await d.say(Vector2(1280, ground_y - 360), PackedStringArray([
-		"That was not—",
-		"Ivo.",
-	]))
+	d.look(Vector2(1375, ground_y - 170), 2.52, 1.12)
+	await d.say(maren.global_position, PackedStringArray(["That was not—"]))
+	maren.freeze()
+	d.gesture(-0.52)
+	AudioBed.stillness = 0.94
+	await d.wait(1.15)
+	await d.say(maren.global_position, PackedStringArray(["Ivo."]))
+	AudioBed.stillness = 0.0
+	maren.frozen = false
+	maren.bob = true
 	if not is_inside_tree():
 		return
-	d.look(Vector2(1660, ground_y - 340), 1.08)
-	await d.wait(0.3)
+	d.look(Vector2(1580, ground_y - 308), 1.72, 1.28)
+	await d.wait(0.96)
 	if not is_inside_tree():
 		return
+	# Quitting mid-conversation must not permanently skip the first flower.
 	Game.set_flag("orchard_open")
+	Game.set_flag("maren_witnessed")
 	_bloom(flower, Color(1.35, 1.2, 1.05))
 	await d.say(Vector2(1660, ground_y - 480), PackedStringArray(["#The first flower opens."]))
 	if is_inside_tree():
@@ -440,15 +466,15 @@ func _second_flower() -> void:
 	await d.say(_cinder_at(), PackedStringArray(["*The water is singing."]))
 	if not is_inside_tree():
 		return
-	d.look(Vector2(250, ground_y - 240), 1.12)
+	d.look(Vector2(570, ground_y - 205), 1.54, 1.4)
 	await d.say(Vector2(1280, ground_y - 360), PackedStringArray(["Nothing sings there. The Aviary drowned."]))
 	if not is_inside_tree():
 		return
 	await d.say(_cinder_at(), PackedStringArray(["*It sings the lamp verse. It sings it wrong."]))
 	if not is_inside_tree():
 		return
-	d.look(Vector2(1692, ground_y - 340), 1.1)
-	await d.wait(0.25)
+	d.look(Vector2(1530, ground_y - 285), 1.55, 1.65)
+	await d.wait(1.32)
 	if not is_inside_tree():
 		return
 	Game.set_flag("weir_open")
@@ -465,38 +491,41 @@ func _second_flower() -> void:
 		d.close()
 	beat = ""
 
-# What the song did, told in the hall, and then the names.
+# What the song did, told in the hall. Five countries are still waiting.
 func _telling() -> void:
 	var d := Game.director as Director
-	Game.set_flag("aviary_told")
 	if d == null:
+		Game.set_flag("aviary_told")
 		beat = ""
 		return
 	var true_verse: bool = bool(Game.flags.get("aviary_true", false))
 	d.open()
-	d.look(Vector2(1400, ground_y - 260), 1.1)
+	d.look(Vector2(1070, ground_y - 192), 1.8)
 	await d.say(Vector2(1280, ground_y - 360), PackedStringArray(["You were gone a long time."]))
 	if not is_inside_tree():
 		return
 	if true_verse:
-		await d.say(Vector2(1280, ground_y - 360), PackedStringArray(["What did it sing."]))
+		await d.say(Vector2(1280, ground_y - 360), PackedStringArray(["What did it sing?"]))
 		await d.say(_cinder_at(), PackedStringArray(["*A mother lay down."]))
 		await d.say(Vector2(1280, ground_y - 360), PackedStringArray(["Stop.", "That is not how it goes."]))
 		await d.say(_cinder_at(), PackedStringArray(["*It is how it went."]))
-		await d.say(Vector2(1400, ground_y - 220), PackedStringArray(["#Maren's hem is wet. She has been to the weir."]))
+		d.look(Vector2(535, ground_y - 94), 2.6, 1.55)
+		await d.wait(1.95)
 	else:
-		await d.say(Vector2(1280, ground_y - 360), PackedStringArray(["It is quiet down there.", "Good.", "…Good."]))
-		await d.say(Vector2(1400, ground_y - 220), PackedStringArray(["#She opens her mouth on a name, and it is not there."]))
+		await d.say(Vector2(1280, ground_y - 360), PackedStringArray(["It is quiet down there.", "Good."]))
+		d.look(Vector2(1250, ground_y - 184), 2.46, 1.4)
+		AudioBed.hush(3.0)
+		await d.wait(1.4)
+		await d.say(maren.global_position, PackedStringArray(["…Good."]))
 	if not is_inside_tree():
 		return
-	d.look(Vector2(1760, ground_y - 320), 1.08)
+	d.look(Vector2(1570, ground_y - 310), 1.46, 1.72)
+	await d.wait(1.1)
 	await d.say(Vector2(1760, ground_y - 470), PackedStringArray(["#Two flowers are open. Five buds are still shut."]))
 	if not is_inside_tree():
 		return
+	Game.set_flag("aviary_told")
 	d.close()
-	await d.credits()
-	if is_inside_tree():
-		AudioBed.set_room("conservatory")
 	beat = ""
 
 func _maybe_talk() -> void:
@@ -504,17 +533,27 @@ func _maybe_talk() -> void:
 		return
 	if Game.flags.get("cinder_following", false) or Game.flags.get("met_maren", false):
 		return
-	await get_tree().create_timer(0.45).timeout
+	await get_tree().create_timer(0.1, false).timeout
 	if not is_inside_tree() or Game.flags.get("met_maren", false) or Game.speech == null or Game.staged:
 		return
-	Game.set_flag("met_maren")
 	var lines: PackedStringArray = PackedStringArray()
 	if Game.deaths > 0 and not Game.flags.get("death_acknowledged", false):
 		lines.append("You have stood here before. The room pretends not to know.")
 		Game.set_flag("death_acknowledged")
+	var d := Game.director as Director
+	beat = "waking"
+	d.open()
+	d.look(Vector2(524, ground_y - 132), 2.46, 0.78)
+	d.gesture(0.74)
+	await d.wait(1.36)
+	d.look(Vector2(1150, ground_y - 166), 2.13, 1.74)
 	lines.append("The fruit on the east bough is cracked.")
-	lines.append("Take the lantern. Where it shines, the dream remembers itself.")
-	lines.append("Come back before the breath turns.")
-	Game.speech.play(Vector2(1280, ground_y - 360), lines)
-	if Game.flags.get("maren_witnessed", false) and maren:
-		maren.freeze()
+	await d.say(maren.global_position, lines)
+	d.look(Vector2(862, ground_y - 196), 1.54, 1.45)
+	d.gesture(1.0)
+	await d.say(maren.global_position, PackedStringArray(["Take the lantern. Where it shines, the dream remembers itself."]))
+	d.gesture(0.0)
+	await d.say(maren.global_position, PackedStringArray(["Come back before the breath turns."]))
+	Game.set_flag("met_maren")
+	d.close()
+	beat = ""

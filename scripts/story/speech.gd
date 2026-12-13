@@ -38,7 +38,7 @@ func _ready() -> void:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(900, 80)
+	label.custom_minimum_size = Vector2(0, 80)
 	label.size = Vector2(900, 140)
 	label.position = Vector2(-450, -104)
 	label.add_theme_font_size_override("font_size", 44)
@@ -55,6 +55,7 @@ func play(at: Vector2, text: PackedStringArray, on_done: Callable = Callable(), 
 	if text.is_empty():
 		return
 	anchor = at
+	scale = Vector2.ONE
 	global_position = at
 	lines = text
 	index = 0
@@ -87,13 +88,25 @@ func _style(raw: String) -> String:
 func _process(delta: float) -> void:
 	if not active:
 		return
-	global_position = anchor
-	Handset.hold_on_screen(self, label, 920.0, 200.0)
+	if Game.staged:
+		# Keep the lettering still while the camera travels between speakers.
+		var box := Handset.content()
+		var inv := get_viewport().get_canvas_transform().affine_inverse()
+		scale = inv.get_scale()
+		var wide := minf(1400.0, box.size.x - 100.0)
+		label.size = Vector2(wide, 180)
+		label.position = Vector2(-wide * 0.5, -90)
+		global_position = inv * Vector2(box.get_center().x, box.position.y + 190.0)
+	else:
+		scale = Vector2.ONE
+		global_position = anchor
+		Handset.hold_on_screen(self, label, 920.0, 200.0)
 	_fit_clouds(label.size.x)
 	lock = maxf(0.0, lock - delta)
 	var full := _style(lines[index])
 	shown += delta * 42.0
-	label.text = full.substr(0, mini(full.length(), int(shown)))
+	label.text = full
+	label.visible_characters = mini(full.length(), int(shown))
 	if hint_left > 0.0:
 		hint_left -= delta
 		if hint_left <= 0.0:
@@ -126,16 +139,17 @@ func _fit_clouds(wide: float) -> void:
 			continue
 		var w := wide * (1.22 - float(i) * 0.08)
 		var h := 240.0 - float(i) * 28.0
+		cloud.position.y = 0.0 if Game.staged else -34.0
 		cloud.scale = Vector2(w / cloud.texture.get_width(), h / maxf(1.0, cloud.texture.get_height()))
 		i += 1
 
-func hush() -> void:
+func hush(notify: bool = true) -> void:
 	var was := active
 	active = false
 	visible = false
 	Game.talking = false
 	done = Callable()
-	if was:
+	if was and notify:
 		closed.emit()
 
 func _close() -> void:

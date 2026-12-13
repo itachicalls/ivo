@@ -118,6 +118,21 @@ func _swing(x: float) -> void:
 		sprite.position = Vector2(x, g - 40.0 - tall)
 		sprite.z_index = 3
 		add_child(sprite)
+		# The ropes continue up behind the climb. Stretch only the straight
+		# braid above the flowers, leaving the seat and its swing unchanged.
+		var cords := Sprite2D.new()
+		cords.texture = tex
+		cords.region_enabled = true
+		cords.region_rect = Rect2(0, 0, tex.get_width(), tex.get_height() * 0.35)
+		cords.centered = false
+		cords.offset = Vector2(-tex.get_width() * 0.5, -cords.region_rect.size.y)
+		cords.scale = Vector2(s, 1640.0 / cords.region_rect.size.y)
+		cords.position = sprite.position + Vector2(0, 3)
+		cords.z_index = -4
+		cords.flip_v = true
+		cords.material = Atmosphere.cutout(Color("967354", 0.82), 0.46, true, x)
+		cords.material.set_shader_parameter("extent", 0.35)
+		add_child(cords)
 		sprite.rotation = -0.05
 		var tw := create_tween().set_loops()
 		tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -147,35 +162,38 @@ func _choose() -> void:
 		_end_spoken()
 
 func _end_spoken() -> void:
-	_finale("spoken", Color(1.0, 0.93, 0.78, 1.0), [
+	_finale("spoken", [
 		{"art": Art.PANEL_VOICE, "lines": [
 			"#The voice comes home to the throat.",
 			"#Lark.",
-		], "drift": Vector2(0.03, -0.04), "from": 1.03, "to": 1.16, "sound": "birth"},
+		], "start": Vector2(0.31, 0.56), "focus": Vector2(0.62, 0.4), "from": 1.46, "to": 1.23,
+			"sound": "birth", "quiet": 0.52, "silence_on": 1, "prelude": 1.2},
 		{"art": Art.PANEL_DAWN, "lines": [
 			"#Dawn, which none of them have seen.",
 			"#It comes as a kindness. The lamps go out one at a time.",
-		], "drift": Vector2(-0.04, -0.02), "from": 1.12, "to": 1.03},
+		], "start": Vector2(0.69, 0.48), "from": 1.52, "to": 1.0, "move": 9.0, "cut": 1.75, "prelude": 2.0},
 		{"art": Art.PANEL_CHILDREN, "lines": [
 			"#Two children, in a field with no lamps in it.",
 			"#The coat is folded on the grass. No sound of wings.",
 			"#One of them was a word. Now there is the rest to learn.",
-		], "drift": Vector2(0.0, 0.03), "from": 1.02, "to": 1.14},
+		], "from": 1.04, "to": 1.04, "quiet": 1.0, "cut": 1.6, "prelude": 2.45, "hold": 3.85},
 	])
 
 func _end_shared() -> void:
-	_finale("shared", Color(1.0, 0.9, 0.7, 1.0), [
+	_finale("shared", [
 		{"art": Art.PANEL_MOTHS, "lines": [
 			"#The name is broken into moths.",
-		], "drift": Vector2(0.05, -0.02), "from": 1.03, "to": 1.16, "sound": "flutter"},
+		], "start": Vector2(0.24, 0.36), "from": 1.85, "to": 1.0, "sound": "flutter", "cut": 0.42},
 		{"art": Art.PANEL_RAIN, "lines": [
 			"#No throat has the whole of it.",
 			"#She opens only her eyes. Light rains.",
-		], "drift": Vector2(0.0, -0.05), "from": 1.14, "to": 1.03},
+		], "start": Vector2(0.57, 0.25), "focus": Vector2(0.52, 0.56), "from": 1.6, "to": 1.12,
+			"light": 0.42, "move": 10.0, "sound": "thaw", "cue": 1.6},
 		{"art": Art.PANEL_DOOR, "lines": [
 			"#The breath goes on, and it is nobody's.",
 			"#The coat is on the hook. The door is open onto real air.",
-		], "drift": Vector2(0.04, 0.0), "from": 1.02, "to": 1.14},
+		], "start": Vector2(0.33, 0.5), "focus": Vector2(0.61, 0.55), "from": 1.44, "to": 1.1,
+			"sound": "door", "quiet": 0.48, "move": 11.0, "cut": 1.55, "prelude": 1.9},
 	])
 
 func _turn_away() -> void:
@@ -197,43 +215,64 @@ func _turn_away() -> void:
 func _end_tended() -> void:
 	if Game.flags.get("ending_tended", false) or Game.flags.get("ending_spoken", false) or Game.flags.get("ending_shared", false):
 		return
-	_finale("tended", Color(0.55, 0.9, 0.85, 0.9), [
+	_finale("tended", [
 		{"art": Art.PANEL_CRACK, "lines": [
 			"#You turn before the eye opens.",
-		], "drift": Vector2(-0.03, 0.02), "from": 1.16, "to": 1.04},
+		], "start": Vector2(0.51, 0.54), "from": 1.94, "to": 1.15, "light": -0.62, "quiet": 0.88},
 		{"art": Art.PANEL_GLASS, "lines": [
 			"#The crack closes. She stays inside the glass.",
 			"#She does not forgive you. She does not stop loving the smell of the story.",
-		], "drift": Vector2(0.03, -0.03), "from": 1.03, "to": 1.15, "sound": "freeze"},
+		], "focus": Vector2(0.46, 0.44), "from": 1.06, "to": 1.73, "sound": "freeze",
+			"move": 11.0, "quiet": 0.65, "silence_on": 1},
 		{"art": Art.PANEL_KEEPER, "lines": [
 			"#The lamps are lit. Every one of them.",
 			"#A keeper tends. A keeper does not ask.",
-		], "drift": Vector2(-0.04, 0.0), "from": 1.02, "to": 1.13},
+		], "start": Vector2(0.43, 0.62), "from": 1.6, "to": 1.0, "move": 12.5,
+			"cut": 0.26, "sound": "bell", "silence_on": 1},
 	])
 
 ## An ending, played out: the light, the paintings, the names, and then home to the title.
-func _finale(which: String, light: Color, shots: Array) -> void:
+func _finale(which: String, shots: Array) -> void:
 	if closing:
 		return
 	closing = true
-	Game.set_flag("ending_" + which)
 	var d := Game.director as Director
 	if d == null:
 		closing = false
 		return
 	d.open()
-	AudioBed.hush(2.4)
-	AudioBed.play("bell", -2.0, 0.6)
-	d.flash(light, 1.1, 1.8)
-	await d.wait(1.0)
+	var summit := Vector2(1560, ground_y - HIGH)
+	match which:
+		"tended":
+			d.look(Vector2(460, ground_y - 160), 2.04, 1.62)
+			d.gesture(-0.9)
+			AudioBed.play("coat")
+			AudioBed.stillness = 0.86
+			await d.wait(2.18)
+		"spoken":
+			d.look(summit + Vector2(132, -219), 1.62, 1.88)
+			d.gesture(1.0)
+			AudioBed.stillness = 0.75
+			await d.wait(1.75)
+			AudioBed.play("bell", -6.0, 0.6)
+			d.gesture(-0.42)
+			await d.wait(0.86)
+		"shared":
+			d.look(summit + Vector2(156, -243), 1.35, 2.24)
+			d.gesture(1.0)
+			await d.wait(1.04)
+			Fx.moths(self, Game.lantern_position, 7, Color(1.3, 1.16, 0.8))
+			await d.wait(1.5)
 	await d.panels(shots)
-	await d.credits()
-	Game.staged = false
+	Game.set_flag("ending_" + which)
+	if curtain:
+		SaveGame.note_ending(which)
+		Game.set_checkpoint("conservatory", Vector2(420, 980))
+	await d.credits(curtain)
+	d.close()
 	closing = false
 	if not curtain or not is_inside_tree():
 		return
-	SaveGame.note_ending(which)
-	Game.set_checkpoint("conservatory", Vector2(420, 980))
 	Game.travel_requested.emit("__title", "")
 
 func _process(_delta: float) -> void:

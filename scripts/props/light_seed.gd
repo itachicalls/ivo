@@ -48,12 +48,15 @@ func hit_center() -> Vector2:
 func receive_beam(delta: float) -> void:
 	charge = minf(1.0, charge + delta * 0.95)
 
+static func heartbeat() -> float:
+	return 0.8 + 0.2 * pow(maxf(0.0, sin(Time.get_ticks_msec() * 0.0044)), 3.0)
+
 func _process(delta: float) -> void:
 	t += delta
 	if kept:
 		charge = 1.0
 	if charge >= 0.95:
-		if lit < 1.0:
+		if lit < 1.0 and not kept:
 			AudioBed.play_at("seed", global_position)
 		lit = 1.0
 	elif lit >= 1.0 and charge > 0.25:
@@ -64,17 +67,16 @@ func _process(delta: float) -> void:
 	for mem in targets:
 		mem.forced = lit
 	var shown := maxf(lit, charge * 0.7)
+	var pulse := heartbeat() if kept else 1.0
 	if light:
-		# On the walk back every seed keeps the one shared heartbeat.
-		var pulse := 0.8 + 0.2 * pow(maxf(0.0, sin(Time.get_ticks_msec() * 0.0044)), 3.0) if kept else 1.0
 		light.energy = shown * 1.2 * pulse
 		light.texture_scale = 0.5 + shown * 1.6
 	if sprite:
-		var dim := 0.45 + shown * 0.9
+		var dim := 0.45 + shown * 0.9 * pulse
 		sprite.modulate = Color(dim, dim, dim, 1.0)
 		sprite.position.y = -44.0 + sin(t * 2.0) * (2.0 + shown * 4.0)
 		sprite.rotation = sin(t * 1.3) * 0.08
 		sprite.scale = Vector2(base, base) * (1.0 + shown * 0.12 + sin(t * 9.0) * 0.02 * shown)
 	if halo:
 		halo.position = sprite.position if sprite else Vector2(0, -44)
-		halo.modulate.a = shown * (0.5 + 0.12 * sin(t * 7.0))
+		halo.modulate.a = 0.62 * pulse if kept else shown * (0.5 + 0.12 * sin(t * 7.0))
