@@ -13,6 +13,7 @@ var moth: Sprite2D
 var rim: Sprite2D
 var dust: GPUParticles2D
 var cloth := ShaderMaterial.new()
+var dusk := ShaderMaterial.new()
 var size := Vector2.ZERO
 var elapsed := 0.0
 var response := 0.0
@@ -28,7 +29,6 @@ func _paint(path: String, color := Color.WHITE, add := false) -> Sprite2D:
 
 func _ready() -> void:
 	hall = _paint(Art.CONSERVATORY)
-	var dusk := ShaderMaterial.new()
 	dusk.shader = preload("res://shaders/title_dusk.gdshader")
 	hall.material = dusk
 	vapor = _paint(Art.MIST, Color(0.88, 0.64, 0.79, 0.21), true)
@@ -77,6 +77,7 @@ func _ready() -> void:
 
 func _resize() -> void:
 	size = get_viewport_rect().size
+	dusk.set_shader_parameter("view_size", size)
 	var tall := size.y
 	dust.scale = Vector2.ONE * tall / 1080.0
 	dust.position = size * Vector2(0.739, 0.61)
