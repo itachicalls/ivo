@@ -965,7 +965,9 @@ func _play() -> int:
 		return 1
 	print("PLAY_OK out: conservatory descent glade tombs bridge pear; home: bridge tombs glade descent; return sting; calmed %d, shattered %d, glints %d, revisions %d" % [Game.calmed, Game.shattered, Game.glints, Game.deaths])
 	if "--book" in OS.get_cmdline_user_args():
-		var error: String = await preload("res://tools/book_walk.gd").new().run(self)
+		# Loaded when asked. A preload would fail the web build, which does not ship tools/.
+		var walker = load("res://tools/book_walk.gd").new()
+		var error: String = await walker.run(self)
 		if not error.is_empty():
 			print("BOOK_FAIL ", error)
 			return 1
@@ -1771,7 +1773,7 @@ func _tour(phone: bool) -> void:
 		if arg.begins_with("--room="):
 			only = arg.substr(7)
 	if only == "menus":
-		var menus := preload("res://tools/menu_tour.gd").new()
+		var menus = load("res://tools/menu_tour.gd").new()
 		tour_failures += await menus.run(self, phone)
 		SaveGame.wipe()
 		return
@@ -1780,7 +1782,7 @@ func _tour(phone: bool) -> void:
 		SaveGame.wipe()
 		return
 	if only in ["birth", "cinema"]:
-		var reel := preload("res://tools/cinema_tour.gd").new()
+		var reel = load("res://tools/cinema_tour.gd").new()
 		await reel.run(self, only, phone)
 		tour_failures += reel.failures
 		SaveGame.wipe()
